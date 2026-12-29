@@ -546,7 +546,7 @@ export const useTimelineStore = create<TimelineStore>(
           );
           const hasClips = finalClipsRaw.length > 0;
           finalTracks = upgradedTracksRaw.filter((track: any) => {
-            if (!hasClips) return true;
+            if (!hasClips || track.voicevoxPreset) return true;
             if (candidatePrimaryId && track.id === candidatePrimaryId)
               return true;
             return clipTrackIds.has(track.id);

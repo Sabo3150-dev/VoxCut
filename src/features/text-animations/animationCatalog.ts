@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 import { useEffect, useSyncExternalStore } from "react";
 import { getApiBaseUrl, getApiHeaders } from "@/lib/api/apiUtils";
 import type { KeyframeEasing } from "@/types/keyframes";
@@ -249,12 +250,12 @@ export async function fetchAnimationPhase(
     emit();
     try {
       const url = `${getApiBaseUrl()}/text-animations?category=${phase}&fields=summary`;
-      let response = await fetch(url, {
+      let response = await requestLocalCatalog(url, {
         headers: getApiHeaders(),
         credentials: "include",
       });
       if (!response.ok) {
-        response = await fetch(`${getApiBaseUrl()}/text-animations/${phase}`, {
+        response = await requestLocalCatalog(`${getApiBaseUrl()}/text-animations/${phase}`, {
           headers: getApiHeaders(),
           credentials: "include",
         });
@@ -324,7 +325,7 @@ export async function downloadAnimationPreset(
       id,
       revisionId,
       async () => {
-        const response = await fetch(
+        const response = await requestLocalCatalog(
           `${getApiBaseUrl()}/text-animations/${phase}/${id}/revisions/${revisionId}`,
           { headers: getApiHeaders(), credentials: "include" },
         );

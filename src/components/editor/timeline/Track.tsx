@@ -13,6 +13,9 @@ import { useTimeline } from "@/hooks";
 import { Clip } from "./Clip";
 import { GapIndicator } from "./GapIndicator";
 import { TransitionIndicator } from "./TransitionIndicator";
+import { useVoicevoxDraftStore } from "@/features/voicevox/draft";
+import { VoicevoxLane, openDialogueAtPointer } from "@/features/voicevox/VoicevoxLane";
+import { VoicevoxDraftClip } from "@/features/voicevox/VoicevoxDraftClip";
 import { handleDropOnTrack } from "@/lib/timeline/timelineUtils";
 import {
   timeToPixel,
@@ -87,6 +90,7 @@ const TrackInner: React.FC<TrackProps> = ({
   dragState,
 }) => {
   const selectedClipIds = useUIStore((state) => state.selectedClipIds);
+  const voicevoxDraft = useVoicevoxDraftStore((state) => state.draft?.trackId === track.id ? state.draft : null);
   const selectedGapId = useUIStore((state) => state.selectedGapId);
   const selectedTrackId = useUIStore((state) => state.selectedTrackId);
   const previewMode = useUIStore((state) => state.previewMode);
@@ -406,16 +410,23 @@ const TrackInner: React.FC<TrackProps> = ({
       data-track-id={track.id}
       onContextMenu={handleTrackContextMenu}
       onKeyDown={handleKeyDown}
+      onDoubleClick={track.voicevoxPreset && !track.locked && track.visible
+        ? (event) => openDialogueAtPointer(event, track.id, pixelsPerSecond, frameRate)
+        : undefined}
       // tabIndex makes the row focusable so keyboard events land here.
       // outline-none removes the browser default focus ring (timeline has its own selection highlight).
       tabIndex={-1}
       // Focus this row when the mouse enters so Cmd+A works without an extra click.
       onMouseEnter={(e) =>
-        (e.currentTarget as HTMLDivElement).focus({ preventScroll: true })
+        !e.currentTarget.contains(document.activeElement) && e.currentTarget.focus({ preventScroll: true })
       }
       className={`relative transition-colors mb-0 bg-surface-raised/40 outline-none ${selectedTrackId === track.id ? "bg-timeline-track-active" : ""} ${isOver && canDrop ? "bg-editor-drop/10" : ""} ${track.locked ? "bg-surface-app/45" : ""}`}
       style={{ height: `${visualSpec.height}px` }}
     >
+      {track.voicevoxPreset && track.visible && !track.locked && (
+        <VoicevoxLane track={track} preset={track.voicevoxPreset} pixelsPerSecond={pixelsPerSecond} />
+      )}
+      {track.visible && voicevoxDraft && <VoicevoxDraftClip draft={voicevoxDraft} pixelsPerSecond={pixelsPerSecond} />}
       {/* Empty A-Roll placeholder (Film icon matching CapCut reference) */}
       {track.visible && visualSpec.role === "a-roll" && trackClips.length === 0 && (
         <div
@@ -602,6 +613,7 @@ const arePropsEqual = (prevProps: TrackProps, nextProps: TrackProps) => {
   // Check track properties
   if (
     prevProps.track.id !== nextProps.track.id ||
+    prevProps.track.voicevoxPreset !== nextProps.track.voicevoxPreset ||
     prevProps.track.locked !== nextProps.track.locked ||
     prevProps.track.visible !== nextProps.track.visible ||
     prevProps.track.height !== nextProps.track.height

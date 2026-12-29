@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 import type { BodySegmentationRuntime, BodySegmentationRuntimeConfig } from "./types";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
 
@@ -35,7 +36,7 @@ function envOverrides(): Partial<BodySegmentationRuntimeConfig> {
 }
 
 async function fetchRemoteConfig(): Promise<BodySegmentationRuntimeConfig> {
-  const response = await fetch(`${API_BASE}/body-effects/segmentation-config`, {
+  const response = await requestLocalCatalog(`${API_BASE}/body-effects/segmentation-config`, {
     cache: "reload",
     headers: getApiHeaders(),
   });

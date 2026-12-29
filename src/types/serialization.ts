@@ -108,6 +108,7 @@ export interface RustMediaAsset {
   };
   streams?: MediaStreamInfo[];
   derived_from?: DerivedMediaProvenance;
+  voicevox?: MediaAsset["voicevox"];
 }
 
 /**
@@ -125,6 +126,7 @@ export interface RustTrack {
   visible: boolean;
   height: number;
   height_preset?: Track["heightPreset"];
+  voicevox_preset?: Track["voicevoxPreset"];
   volume?: number;
 }
 
@@ -278,6 +280,16 @@ export function validateAndMigrateProjectPayload(
   // tracks as `type: "video"`. Recover only unambiguous legacy tracks: every
   // clip on the track must resolve to the same non-video frontend role.
   for (const track of tracks) {
+    // Older VOICEVOX lanes were saved as ordinary audio. Only promote lanes
+    // named by the original generator that contain exclusively editable speech.
+    if (track.type === "audio" && track.name === "VOICEVOX" && !track.voicevoxPreset) {
+      const dialogue = clips.filter((clip) => clip.trackId === track.id);
+      const first = dialogue[0]?.voicevox;
+      if (first && dialogue.every((clip) => clip.voicevox)) {
+        const { text: _text, ...preset } = first;
+        track.voicevoxPreset = preset;
+      }
+    }
     if (track.type !== "video") continue;
     const trackClips = clips.filter((clip) => clip.trackId === track.id);
     if (trackClips.length === 0) continue;
@@ -468,6 +480,7 @@ export function fromRustMediaAsset(rust: RustMediaAsset): MediaAsset {
       migrateLegacyStickerRef(rust.stickerSourceId, rust.stickerFormat),
     streams: rust.streams,
     derivedFrom: rust.derived_from,
+    ...(rust.type === "audio" && rust.voicevox ? { voicevox: rust.voicevox } : {}),
   };
 }
 
@@ -487,6 +500,7 @@ export function fromRustTrack(rust: RustTrack): Track {
     locked: rust.locked,
     visible: rust.visible,
     height: rust.height,
+    ...(rust.type === "audio" && rust.voicevox_preset ? { voicevoxPreset: rust.voicevox_preset } : {}),
     ...(rust.height_preset !== undefined ? { heightPreset: rust.height_preset } : {}),
     ...(rust.volume !== undefined ? { volume: rust.volume } : {}),
   };
@@ -753,6 +767,7 @@ export function toRustMediaAsset(frontend: MediaAsset): RustMediaAsset {
     stickerRef: frontend.stickerRef,
     streams: frontend.streams,
     derived_from: frontend.derivedFrom,
+    ...(frontend.voicevox ? { voicevox: frontend.voicevox } : {}),
   };
 }
 
@@ -787,6 +802,7 @@ export function toRustTrack(frontend: Track): RustTrack {
     locked: frontend.locked,
     visible: frontend.visible,
     height: frontend.height,
+    ...(frontend.voicevoxPreset ? { voicevox_preset: frontend.voicevoxPreset } : {}),
     ...(frontend.heightPreset !== undefined ? { height_preset: frontend.heightPreset } : {}),
     ...(frontend.volume !== undefined ? { volume: frontend.volume } : {}),
   };

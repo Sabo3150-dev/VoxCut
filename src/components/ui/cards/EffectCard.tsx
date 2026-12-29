@@ -3,6 +3,7 @@ import { Download, Plus, Bookmark } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { renderTextEffect } from "@/features/text-effects/renderer";
 import type { TextEffectDefinition } from "@/features/text-effects/types/types";
+import { resolveCatalogMediaUrl } from "@/lib/api/catalogMedia";
 
 interface EffectCardProps {
   effect: TextEffectDefinition;
@@ -34,18 +35,7 @@ export const EffectCard: React.FC<EffectCardProps> = ({
     setCanvas(node);
   }, []);
 
-  const isTestOrCustom =
-    !effect.id ||
-    effect.id.startsWith("effect-") ||
-    effect.id.startsWith("test-") ||
-    effect.id.startsWith("custom-") ||
-    effect.id.startsWith("user-");
-  const thumbnailUrl =
-    effect.thumbnailUrl ||
-    effect.thumbnail ||
-    (isTestOrCustom
-      ? ""
-      : `https://raw.githubusercontent.com/AIEraDev/clypra-api/main/data/thumbnails/${effect.id}.png`);
+  const thumbnailUrl = resolveCatalogMediaUrl(effect.thumbnailUrl || effect.thumbnail || "") as string;
 
   useEffect(() => {
     setThumbnailFailed(false);
@@ -56,11 +46,11 @@ export const EffectCard: React.FC<EffectCardProps> = ({
     if (canvas && (!thumbnailUrl || thumbnailFailed)) {
       canvas.width = 250;
       canvas.height = 120;
-      renderTextEffect(canvas, effect.text || "CLYPRA", effect, 34);
+      renderTextEffect(canvas, effect.text || "VoxCut", effect, 34);
 
       if (typeof document !== "undefined" && document.fonts) {
         document.fonts.ready.then(() => {
-          renderTextEffect(canvas, effect.text || "CLYPRA", effect, 34);
+          renderTextEffect(canvas, effect.text || "VoxCut", effect, 34);
         });
       }
     }

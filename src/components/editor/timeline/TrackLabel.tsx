@@ -1,4 +1,6 @@
 import React from "react";
+import { getPlaybackClock } from "@/core/playback";
+import { useVoicevoxDraftStore } from "@/features/voicevox/draft";
 import {
   AudioLines,
   Eye,
@@ -99,14 +101,26 @@ export const TrackLabel: React.FC<TrackLabelProps> = ({
       <div
         className={`absolute left-0 top-0 h-full w-0.5 ${isSelected ? "bg-timeline-track-label" : "bg-transparent"}`}
       />
-      <span
+      {track.voicevoxPreset ? (
+        <button
+          type="button"
+          className="shrink-0 rounded bg-accent-primary/15 px-1 py-1 text-[11px] font-bold text-accent-primary hover:bg-accent-primary/25 disabled:opacity-50"
+          aria-label={t("voicevox.insert")}
+          title={`${track.voicevoxPreset.speakerName} · ${track.voicevoxPreset.styleName} — ${t("voicevox.insert")}`}
+          disabled={track.locked || !track.visible}
+          onClick={(event) => {
+            event.stopPropagation();
+            useVoicevoxDraftStore.getState().open({ trackId: track.id, startTime: Math.max(0, getPlaybackClock().time), text: "" });
+          }}
+        >VV</button>
+      ) : <span
         data-testid={`track-${track.id}-visual-role`}
         className={`pointer-events-none inline-flex h-6 w-6 shrink-0 items-center justify-center rounded ${visualSpec.tone === "primary" ? "text-accent-primary" : visualSpec.tone === "secondary" ? "text-accent-primary/70" : visualSpec.tone === "audio" ? "text-text-muted" : "text-accent-soft/75"}`}
         aria-label={visualSpec.label}
         title={visualSpec.label}
       >
         <TrackRoleIcon className="h-4 w-4" aria-hidden="true" />
-      </span>
+      </span>}
       <button
         onClick={(e) => {
           e.stopPropagation();

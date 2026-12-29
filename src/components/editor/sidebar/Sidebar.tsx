@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Mic } from "lucide-react";
+import { VoicevoxPanel } from "@/features/voicevox/VoicevoxPanel";
 import { MediaTab } from "./tabs/MediaTab";
 import { AudioTab } from "./tabs/AudioTab";
 import { TextTab } from "./tabs/TextTab";
@@ -38,6 +39,7 @@ function getSidebarTabs() {
       icon: AudioTabIcon,
       labelKey: "sidebar.tabs.audio",
     },
+    { id: "voicevox" as const, icon: Mic, labelKey: "voicevox.title" },
     { id: "text" as const, icon: TextTabIcon, labelKey: "sidebar.tabs.text" },
     // Overlays tab hidden for now
     // { id: "smart-overlays" as const, icon: Sparkles, labelKey: "sidebar.tabs.overlays" },
@@ -211,6 +213,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
               {activeTab === "audio" && (
                 <AudioTab onAddToTimeline={onAddToTimeline} />
               )}
+              {activeTab === "voicevox" && <VoicevoxPanel />}
               {activeTab === "text" && (
                 <TextTab onAddToTimeline={onAddToTimeline} />
               )}

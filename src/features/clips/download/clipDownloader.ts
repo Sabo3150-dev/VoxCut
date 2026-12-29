@@ -1,3 +1,4 @@
+import { fetchLocalCatalogMedia } from "@/lib/api/catalogMedia";
 /**
  * Clip Downloader
  *
@@ -123,7 +124,7 @@ export async function downloadClip(
   // ── Fetch ─────────────────────────────────────────────────────────────────
   let response: Response;
   try {
-    response = await fetch(item.fileUrl, { signal });
+    response = await fetchLocalCatalogMedia(item.fileUrl, { signal });
   } catch (err) {
     if (signal.aborted) {
       throw new DownloadAbortedError(item.id);

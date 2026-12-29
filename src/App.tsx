@@ -14,9 +14,6 @@ import { AddClipCommand } from "@/core/history/commands";
 import { platform } from "@/core/platform";
 import { installProductionEventSuppressors } from "@/lib/productionEventSuppressor";
 import { SettingsModal } from "./components/ui/SettingsModal";
-import { AccountModal } from "./components/ui/modals/AccountModal";
-import { useAccountStore } from "./store/accountStore";
-import { usePrivateLibraryStore } from "./store/privateLibraryStore";
 import { ClosingProjectModal } from "./components/ui/ClosingProjectModal";
 import { CrashRecoveryDialog } from "./components/ui/CrashRecoveryDialog";
 import {
@@ -35,8 +32,6 @@ import { lifecycleMonitor } from "@/core/monitoring/LifecycleMonitor";
 import { useRecordingStore } from "@/store/recordingStore";
 import { FloatingWidget } from "@/components/ui/FloatingWidget";
 import { ScreenRecordingPreviewModal } from "@/components/ui/ScreenRecordingPreviewModal";
-import { useAutoUpdater } from "@/hooks/useAutoUpdater";
-import { UpdateModal } from "@/components/ui/primitives/UpdateModal";
 import { Toaster } from "sonner";
 import { ProjectLoadingModal } from "./components/ui/modals/ProjectLoadingModal";
 import { TransferPanel } from "./components/ui/TransferPanel";
@@ -69,8 +64,6 @@ const App = () => {
     toggleSettingsModal,
     showTransferModal,
     setTransferModal,
-    showAccountModal,
-    toggleAccountModal,
     showShortcutsModal,
     toggleShortcutsModal,
     setShortcutsModal,
@@ -139,7 +132,6 @@ const App = () => {
 
   const { isRecording, previewRecording, setPreviewRecording } =
     useRecordingStore();
-  const autoUpdater = useAutoUpdater();
 
   useEffect(() => {
     const handleGlobalShortcutsOverlay = (e: KeyboardEvent) => {
@@ -174,7 +166,6 @@ const App = () => {
     }
   }, [project, showSettingsModal]);
 
-  // Flush offline-queued private library creations whenever the app comes online while signed in
   useEffect(() => {
     const handleGlobalShortcutsOverlay = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -197,16 +188,6 @@ const App = () => {
       window.removeEventListener("keydown", handleGlobalShortcutsOverlay);
   }, [toggleShortcutsModal]);
 
-  useEffect(() => {
-    const triggerSync = () => {
-      if (useAccountStore.getState().token) {
-        void usePrivateLibraryStore.getState().syncNow();
-      }
-    };
-    triggerSync();
-    window.addEventListener("online", triggerSync);
-    return () => window.removeEventListener("online", triggerSync);
-  }, []);
 
   useEffect(() => {
     const handleGlobalShortcutsOverlay = (e: KeyboardEvent) => {
@@ -1344,8 +1325,8 @@ const App = () => {
       <div className="w-full h-full flex items-center justify-center bg-surface-app">
         <div className="flex flex-col items-center gap-4">
           <img
-            src="/clypra.svg"
-            alt="Clypra"
+            src="/voxcut.svg"
+            alt={t("menu.clypra")}
             className="w-10 h-10 opacity-70"
           />
           <div className="animate-spin rounded-full h-7 w-7 border-t-2 border-b-2 border-accent-primary" />
@@ -1403,7 +1384,6 @@ const App = () => {
           openSettingsModal("shortcuts");
         }}
       />
-      <AccountModal isOpen={showAccountModal} onClose={toggleAccountModal} />
       <TransferPanel
         isOpen={showTransferModal}
         onClose={() => setTransferModal(false)}
@@ -1457,7 +1437,6 @@ const App = () => {
       />
 
       {/* ── Auto-Update Modal ────────────────────────────────────────────── */}
-      <UpdateModal updater={autoUpdater} />
 
       {/* ── Global Toast Notifications ─────────────────────────────────── */}
       <Toaster

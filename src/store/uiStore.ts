@@ -51,7 +51,6 @@ interface UIStore {
   showNewProjectModal: boolean;
   showSettingsModal: boolean;
   showTransferModal: boolean;
-  showAccountModal: boolean;
   showShortcutsModal: boolean;
   pasteAttributesDialogOpen: boolean;
   activeOverlayIds: string[];
@@ -110,7 +109,6 @@ interface UIStore {
   toggleNewProjectModal: () => void;
   toggleSettingsModal: () => void;
   toggleTransferModal: () => void;
-  toggleAccountModal: () => void;
   toggleShortcutsModal: () => void;
   setShortcutsModal: (open: boolean) => void;
   setDrawingMode: (enabled: boolean) => void;
@@ -159,7 +157,6 @@ export const useUIStore = create<UIStore>((set, get) => ({
   showNewProjectModal: false,
   showSettingsModal: false,
   showTransferModal: false,
-  showAccountModal: false,
   showShortcutsModal: false,
   pasteAttributesDialogOpen: false,
   activeOverlayIds: [],
@@ -289,13 +286,6 @@ export const useUIStore = create<UIStore>((set, get) => ({
     });
   },
 
-  toggleAccountModal: () => {
-    set((state) => {
-      const next = !state.showAccountModal;
-      if (next) void hideNativeSurfaceWhenIdle().catch(() => undefined);
-      return { showAccountModal: next };
-    });
-  },
   toggleShortcutsModal: () => {
     set((state) => {
       const next = !state.showShortcutsModal;
@@ -362,7 +352,6 @@ export const useUIStore = create<UIStore>((set, get) => ({
       showNewProjectModal: false,
       showSettingsModal: false,
       showTransferModal: false,
-      showAccountModal: false,
       showShortcutsModal: false,
       activeCurveEditor: null,
       activeOverlayIds: [],

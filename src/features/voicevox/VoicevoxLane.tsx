@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { Check, Loader2, X } from "lucide-react";
+import { useI18n } from "@/i18n";
+import { pixelToTime, timeToPixel } from "@/lib/timeline/timelineViewport";
+import { useTimelineStore } from "@/store/timelineStore";
+import type { Track } from "@/types";
+import { useVoicevoxDraftStore, type DialogueEdit } from "./draft";
+import { estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
+
+type Preset = NonNullable<Track["voicevoxPreset"]>;
+
+export function openDialogueAtPointer(event: MouseEvent<HTMLDivElement>, trackId: string, pixelsPerSecond: number, frameRate: number) {
+  const target = event.target as HTMLElement;
+  if (target.closest("button, input, [data-dialogue-editor]")) return;
+  const clipElement = target.closest<HTMLElement>("[data-clip-id]");
+  const clips = useTimelineStore.getState().clips;
+  const original = clipElement ? clips.find((clip) => clip.id === clipElement.dataset.clipId && clip.trackId === trackId) : undefined;
+  if (clipElement && !original?.voicevox) return;
+  const seconds = pixelToTime(event.clientX - event.currentTarget.getBoundingClientRect().left, pixelsPerSecond);
+  const startTime = original ? original.startTime : Math.max(0, Math.round(seconds * frameRate) / frameRate);
+  event.stopPropagation();
+  useVoicevoxDraftStore.getState().open({
+    trackId, startTime, text: original?.voicevox?.text ?? "", original,
+  });
+}
+
+export function VoicevoxLane({ track, preset, pixelsPerSecond }: { track: Track; preset: Preset; pixelsPerSecond: number }) {
+  const { t } = useI18n();
+  const edit = useVoicevoxDraftStore((state) => state.edit?.trackId === track.id ? state.edit : null);
+  const revision = useVoicevoxDraftStore((state) => state.revision);
+  const empty = useTimelineStore((state) => !state.clips.some((clip) => clip.trackId === track.id));
+  if (edit) return <DialogueInput key={revision} edit={edit} preset={edit.original?.voicevox ?? preset} pixelsPerSecond={pixelsPerSecond} />;
+  if (!empty) return null;
+  return (
+    <span className="pointer-events-none absolute inset-y-0 flex items-center gap-2 text-xs text-text-muted" style={{ left: timeToPixel(0, pixelsPerSecond) + 8 }}>
+      <span className="font-medium text-accent-primary">{preset.speakerName} · {preset.styleName}</span>
+      {t("voicevox.hint")}
+    </span>
+  );
+}
+
+function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; preset: Preset; pixelsPerSecond: number }) {
+  const { t } = useI18n();
+  const [text, setText] = useState(edit.text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const active = useRef(false);
+  const scrollLeft = useTimelineStore((state) => state.scrollLeft);
+  const viewportWidth = useTimelineStore((state) => state.viewportWidth);
+  const loadRevision = useTimelineStore((state) => state.projectLoadRevision);
+  const close = () => useVoicevoxDraftStore.getState().close(edit);
+
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true });
+    input.current?.select();
+  }, [edit]);
+
+  const openedRevision = useRef(loadRevision);
+  useEffect(() => {
+    if (loadRevision !== openedRevision.current) useVoicevoxDraftStore.getState().close(edit);
+  }, [edit, loadRevision]);
+
+  async function submit() {
+    if (!text.trim() || active.current) return;
+    active.current = true;
+    setBusy(true);
+    setError("");
+    const current = () => useVoicevoxDraftStore.getState().edit === edit;
+    try {
+      await generateSpeechClip({ ...preset, text: text.trim() }, edit.original, current, edit);
+      close();
+    } catch (reason) {
+      if (current()) {
+        active.current = false;
+        setBusy(false);
+        setError(t(speechErrorKey(reason)));
+        input.current?.focus();
+      }
+    }
+  }
+
+  const left = timeToPixel(edit.startTime, pixelsPerSecond);
+  const duration = estimateSpeechDuration(text, preset.speed);
+  const width = timeToPixel(edit.startTime + duration, pixelsPerSecond) - left;
+  const icon = speakerIconUrl(preset.icon);
+  const formLeft = Math.max(scrollLeft, Math.min(left, scrollLeft + viewportWidth - 330));
+
+  return (
+    <div
+      data-timeline-interactive="true"
+      data-dialogue-editor
+      className="absolute inset-0 z-[45] pointer-events-none"
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key === "Escape") { event.preventDefault(); close(); }
+        if (event.key === "Enter" && event.target === input.current) {
+          event.preventDefault();
+          void submit();
+        }
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div className="absolute inset-y-0 rounded border-2 border-dashed border-accent-primary bg-accent-primary/20" style={{ left, width: Math.max(2, width) }} />
+      <div
+        className="pointer-events-auto absolute top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md border border-accent-primary bg-surface-raised px-1 py-0.5 text-xs text-text-primary shadow-lg"
+        style={{ left: formLeft, width: Math.min(330, viewportWidth || 330) }}
+      >
+        <span className="flex max-w-24 items-center gap-1 text-text-muted" title={preset.styleName}>
+          {icon && <img className="size-5 rounded-full" src={icon} alt="" />}
+          <span className="truncate">{preset.speakerName}</span>
+        </span>
+        <input
+          ref={input}
+          className="min-w-0 flex-1 rounded bg-surface-input px-2 py-1 outline-none focus:ring-1 focus:ring-accent-primary"
+          aria-label={t("voicevox.dialogue")}
+          placeholder={t("voicevox.dialogue")}
+          maxLength={2000}
+          value={text}
+          readOnly={busy}
+          onChange={(event) => { setText(event.target.value); setError(""); }}
+        />
+        <button type="button" className="rounded bg-accent-primary p-1 text-white disabled:opacity-50" disabled={!text.trim() || busy}
+          aria-label={t(busy ? "properties.tts.synthesizing" : edit.original ? "voicevox.regenerate" : "voicevox.add")}
+          onClick={() => void submit()}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+        </button>
+        <button type="button" className="rounded p-1 hover:bg-surface-hover" aria-label={t("common.actions.cancel")} onClick={close}><X size={14} /></button>
+        {error && <p className="absolute left-0 bottom-full w-full rounded bg-surface-raised px-2 py-1 text-amber-400 shadow-lg" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}

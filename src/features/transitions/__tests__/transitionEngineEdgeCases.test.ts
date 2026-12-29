@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+
+vi.mock("@/lib/api/localCatalog", () => ({
+  requestLocalCatalog: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 import { TransitionsApi } from '../api/transitionsApi';
 
 describe('Transition Engine Progress Math & Edge Cases', () => {

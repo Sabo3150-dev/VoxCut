@@ -7,6 +7,7 @@ import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
 import {
   TIMELINE_CLIP_START_OFFSET_PX,
+  TIMELINE_TRACK_LABEL_WIDTH_PX,
   timelineTimeToPixel,
 } from "@/lib/timeline/timelineViewport";
 
@@ -88,9 +89,7 @@ vi.mock("../TimelineToolbar", () => ({
   TimelineToolbar: () => <div>Toolbar</div>,
 }));
 
-vi.mock("../TimelineRuler", () => ({
-  TimelineRuler: () => <div data-testid="timeline-ruler">Ruler</div>,
-}));
+const startRulerDrag = vi.fn();
 
 vi.mock("../TrackLabel", () => ({
   TrackLabel: (props: any) => <div data-track-label="true">TrackLabel-{props.track.id}</div>,
@@ -111,7 +110,10 @@ vi.mock("../Track", () => ({
 }));
 
 vi.mock("../Playhead", () => ({
-  Playhead: () => <div data-timeline-interactive="true">Playhead</div>,
+  Playhead: ({ rulerDragRef }: React.ComponentProps<typeof import("../Playhead").Playhead>) => {
+    React.useImperativeHandle(rulerDragRef, () => startRulerDrag);
+    return <div data-timeline-interactive="true">Playhead</div>;
+  },
 }));
 
 vi.mock("../GhostTrack", () => ({
@@ -140,6 +142,50 @@ describe("Timeline click behavior", () => {
       pixelsPerSecond: 100,
     });
     useProjectStore.setState({ project: null, mediaAssets: [], recentProjects: [] });
+  });
+
+  it("shows an editable VV row across the viewport before any clips exist", () => {
+    useTimelineStore.setState({
+      tracks: [{
+        id: "vv", type: "audio", name: "VOICEVOX", locked: false, visible: true, muted: false, height: 40,
+        voicevoxPreset: { speakerUuid: "uuid", speakerName: "A", styleId: 0, styleName: "Normal", speed: 1, pitch: 0, intonation: 1 },
+      }],
+      clips: [],
+      pixelsPerSecond: 10,
+    });
+    const { container } = render(<Timeline />);
+    const lane = container.querySelector<HTMLElement>('[data-track-id="vv"]');
+    expect(lane).toBeInTheDocument();
+    expect(screen.getByText("TrackLabel-vv")).toBeInTheDocument();
+    expect(parseFloat(lane!.parentElement!.style.width)).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("seeks into empty space past the last clip without changing the playback duration", () => {
+    useTimelineStore.setState({ snapEnabled: false, pixelsPerSecond: 100,
+      clips: [{
+        id: "last", kind: "video", trackId: "track-1", mediaId: "m1",
+        startTime: 0, duration: 20, trimIn: 0, trimOut: 20,
+        x: 0, y: 0, width: 100, height: 100, opacity: 1, rotation: 0,
+      }],
+      viewportWidth: 1000,
+    });
+    const { container } = render(<Timeline />);
+    const lane = container.querySelector("#timeline-tracks-container")!;
+    const ruler = container.querySelector<HTMLElement>("[data-timeline-ruler]")!;
+    const width = () => parseFloat(ruler.parentElement!.style.width);
+    const initialWidth = width();
+    fireEvent.scroll(lane, { target: { scrollLeft: initialWidth - 1000 } });
+    expect(width()).toBeGreaterThan(initialWidth);
+    fireEvent.scroll(lane, { target: { scrollLeft: 2400 } });
+    const clientX = 800 + TIMELINE_TRACK_LABEL_WIDTH_PX + TIMELINE_CLIP_START_OFFSET_PX;
+    startRulerDrag.mockClear();
+    fireEvent.pointerDown(ruler, { clientX, button: 0, pointerId: 1 });
+    fireEvent.click(ruler, { clientX });
+    expect(startRulerDrag).toHaveBeenCalledTimes(1);
+    expect(seekMock).not.toHaveBeenCalled();
+    fireEvent.click(lane, { clientX, clientY: 50 });
+    expect(seekMock).toHaveBeenCalledWith(32, expect.objectContaining({ source: "timeline-click-seek" }));
+    expect(setDurationMock).not.toHaveBeenCalled();
   });
 
   it("seeks when clicking empty timeline area", () => {

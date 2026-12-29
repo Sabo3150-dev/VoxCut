@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 /**
  * Transitions API Client
  * Handles all API calls for transition effects from the Clypra API.
@@ -21,7 +22,7 @@ export class TransitionsApi {
     totalCount: number;
   }> {
     try {
-      const response = await fetch(`${API_BASE_URL}/transitions/manifest`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/transitions/manifest`, {
         headers: getApiHeaders(),
       });
 
@@ -50,7 +51,7 @@ export class TransitionsApi {
    */
   static async getCategories(): Promise<TransitionCategory[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/transitions/categories`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/transitions/categories`, {
         headers: getApiHeaders(),
       });
 
@@ -80,7 +81,7 @@ export class TransitionsApi {
    */
   static async getByCategory(category: string): Promise<TransitionAsset[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/transitions/${category}`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/transitions/${category}`, {
         headers: getApiHeaders(),
       });
 
@@ -111,7 +112,7 @@ export class TransitionsApi {
    */
   static async getById(category: string, id: string): Promise<TransitionAsset> {
     try {
-      const response = await fetch(`${API_BASE_URL}/transitions/${category}/${id}`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/transitions/${category}/${id}`, {
         headers: getApiHeaders(),
       });
 
@@ -140,7 +141,7 @@ export class TransitionsApi {
    */
   static async search(query: string): Promise<TransitionAsset[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/transitions/search?q=${encodeURIComponent(query)}`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/transitions/search?q=${encodeURIComponent(query)}`, {
         headers: getApiHeaders(),
       });
 

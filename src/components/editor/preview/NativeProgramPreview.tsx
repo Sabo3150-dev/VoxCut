@@ -232,7 +232,6 @@ export const NativeProgramPreview: React.FC = () => {
   const showExportModal = useUIStore((s) => s.showExportModal);
   const showNewProjectModal = useUIStore((s) => s.showNewProjectModal);
   const showTransferModal = useUIStore((s) => s.showTransferModal);
-  const showAccountModal = useUIStore((s) => s.showAccountModal);
   const showShortcutsModal = useUIStore((s) => s.showShortcutsModal);
   const activeCurveEditor = useUIStore((s) => s.activeCurveEditor);
   const activeOverlayIds = useUIStore((s) => s.activeOverlayIds);
@@ -242,7 +241,6 @@ export const NativeProgramPreview: React.FC = () => {
     showExportModal ||
     showNewProjectModal ||
     showTransferModal ||
-    showAccountModal ||
     showShortcutsModal ||
     activeCurveEditor !== null ||
     activeOverlayIds.length > 0,

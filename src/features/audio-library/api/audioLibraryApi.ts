@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 export type AudioLibraryCategory =
   | "music" // Background music and soundtracks
   | "sound-effects" // General sound effects (impacts, whooshes, etc.)
@@ -47,7 +48,7 @@ export const AudioLibraryApi = {
     category: AudioLibraryCategory,
   ): Promise<AudioLibraryItem[]> {
     try {
-      const res = await fetch(`${BASE}/audio/${category}`, {
+      const res = await requestLocalCatalog(`${BASE}/audio/${category}`, {
         headers: getApiHeaders(),
       });
 
@@ -76,7 +77,7 @@ export const AudioLibraryApi = {
 
   async getAudioAsset(category: string, id: string): Promise<AudioLibraryItem> {
     try {
-      const res = await fetch(`${BASE}/audio/${category}/${id}`, {
+      const res = await requestLocalCatalog(`${BASE}/audio/${category}/${id}`, {
         headers: getApiHeaders(),
       });
 

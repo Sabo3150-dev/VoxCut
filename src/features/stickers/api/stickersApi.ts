@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 export type StickerCategory =
   | "reaction"
   | "emoji"
@@ -90,7 +91,7 @@ export const StickersApi = {
       };
 
       const url = `${BASE}/stickers${params.toString() ? `?${params.toString()}` : ""}`;
-      const res = await fetch(url, { headers });
+      const res = await requestLocalCatalog(url, { headers });
 
       if (res.status === 304 && cached) {
         return cached.data;
@@ -137,7 +138,7 @@ export const StickersApi = {
         ...(cached?.etag ? { "If-None-Match": cached.etag } : {}),
       };
 
-      const res = await fetch(`${BASE}/stickers/${category}`, { headers });
+      const res = await requestLocalCatalog(`${BASE}/stickers/${category}`, { headers });
 
       if (res.status === 304 && cached) {
         return cached.data;
@@ -176,20 +177,7 @@ export const StickersApi = {
     const foundStarter = starters.find((s) => s.id === id);
     if (foundStarter) return foundStarter;
 
-    try {
-      const res = await fetch(`${BASE}/stickers/${id}`, {
-        headers: getApiHeaders(),
-      });
-
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-      }
-
-      return res.json();
-    } catch (error) {
-      if (error instanceof Error) throw error;
-      throw new Error(`Network error: ${String(error)}`);
-    }
+    throw new Error(`Sticker "${id}" is unavailable in the local catalog`);
   },
 
   mergeWithStarters(apiList: StickerItem[], categoryFilter?: string): StickerItem[] {

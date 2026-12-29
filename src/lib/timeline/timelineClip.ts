@@ -363,6 +363,7 @@ export const createClipFromAsset = ({
       ...(isSticker && { stickerImagePath: asset.path }),
     }),
     ...(asset.type === "audio" && { audioPath: audioPath || asset.path }), // Always populate audioPath for audio clips (falls back to asset.path so waveform works even when mediaAsset lookup fails) // Always populate audioPath for audio clips (falls back to asset.path so waveform works even when mediaAsset lookup fails)
+    ...(asset.type === "audio" && asset.voicevox && { voicevox: { ...asset.voicevox } }),
     ...((asset.type === "audio" || asset.type === "video") && {
       audio: normalizeClipAudioProperties({ kind, audioPath, volume: 1 }),
     }),

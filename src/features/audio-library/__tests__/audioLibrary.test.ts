@@ -43,7 +43,7 @@ describe("Audio Library Store & Cache Manager", () => {
   const mockItem = {
     id: "audio-123",
     name: "Epic Beat",
-    audioUrl: "http://example.com/beat.mp3",
+    audioUrl: "http://localhost/beat.mp3",
     duration: 3.5,
     category: "beats",
   } as AudioLibraryItem;
@@ -95,7 +95,7 @@ describe("Audio Library Store & Cache Manager", () => {
       const cacheResult = {
         id: "audio-123",
         localPath: "audio-library/audio-123.mp3",
-        originalUrl: "http://example.com/beat.mp3",
+        originalUrl: "http://localhost/beat.mp3",
         fileName: "beat.mp3",
         size: 1000,
         downloadedAt: Date.now(),

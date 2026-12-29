@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/api/localCatalog", () => ({
+  requestLocalCatalog: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 import { renderHook, act } from "@testing-library/react";
 import {
   useMediaAnimationCatalogSnapshot,

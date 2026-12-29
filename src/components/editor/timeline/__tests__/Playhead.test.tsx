@@ -7,7 +7,7 @@ import {
   getPlayheadFrameCellLayout,
 } from "../Playhead";
 import { getFrameIndexAtTime } from "@/lib/utils/frameTime";
-import { TIMELINE_CLIP_START_OFFSET_PX } from "@/lib/timeline/timelineViewport";
+import { TIMELINE_CLIP_START_OFFSET_PX, TIMELINE_TRACK_LABEL_WIDTH_PX } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 
@@ -142,6 +142,60 @@ describe("Playhead Component", () => {
       "[data-playhead-handle='true']",
     ) as HTMLElement;
     expect(handle.style.top).toBe("10px"); // (32 - 12) / 2 = 10px
+  });
+
+  it("scrubs from a scrolled ruler, ignores other pointers and cleans up on blur", () => {
+    const viewport = document.createElement("div");
+    viewport.scrollLeft = 300;
+    const rulerDragRef = React.createRef<React.PointerEventHandler<HTMLDivElement>>();
+    useTimelineStore.setState({ snapEnabled: false });
+    const { container, unmount } = render(
+      <>
+        <div data-timeline-ruler onPointerDown={e => rulerDragRef.current?.(e)} />
+        <Playhead rulerDragRef={rulerDragRef} pixelsPerSecond={100} duration={3} containerRef={{ current: viewport }} />
+      </>,
+    );
+    const needle = container.querySelector<HTMLElement>("[data-playhead]")!;
+    const x = TIMELINE_TRACK_LABEL_WIDTH_PX + TIMELINE_CLIP_START_OFFSET_PX + 100;
+    try {
+      fireEvent.pointerDown(container.querySelector("[data-timeline-ruler]")!, { clientX: x, pointerId: 12, button: 0 });
+      expect(beginScrubMock).toHaveBeenCalledWith(4, "playhead");
+      expect(viewport.hasAttribute("data-playhead-dragging")).toBe(true);
+      fireEvent.pointerMove(window, { clientX: x + 50, pointerId: 12 });
+      fireEvent.pointerUp(window, { clientX: x + 90, pointerId: 13 });
+      expect(needle.style.left).toBe(`${TIMELINE_CLIP_START_OFFSET_PX + 450}px`);
+      expect(endScrubMock).not.toHaveBeenCalled();
+      fireEvent.blur(window);
+      expect(endScrubMock).toHaveBeenCalledWith(4.5);
+      expect(viewport.hasAttribute("data-playhead-dragging")).toBe(false);
+      fireEvent.pointerUp(window, { clientX: x, pointerId: 12 });
+      expect(endScrubMock).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("paints the moving needle before release and settles the last unthrottled pointer position", () => {
+    const viewport = document.createElement("div");
+    Object.defineProperty(viewport, "clientWidth", { value: 1200 });
+    useTimelineStore.setState({ snapEnabled: false });
+    const { container, unmount } = render(
+      <Playhead pixelsPerSecond={100} duration={3} containerRef={{ current: viewport }} />,
+    );
+    const needle = container.querySelector<HTMLElement>("[data-playhead]")!;
+    const handle = container.querySelector<HTMLElement>("[data-playhead-handle]")!;
+    const start = 250 + TIMELINE_CLIP_START_OFFSET_PX;
+    try {
+      fireEvent.pointerDown(handle, { clientX: start, pointerId: 11, button: 0 });
+      fireEvent.pointerMove(window, { clientX: start + 250, pointerId: 11 });
+      expect(needle.style.left).toBe(`${start + 250}px`);
+      expect(endScrubMock).not.toHaveBeenCalled();
+      fireEvent.pointerUp(window, { clientX: start + 300, pointerId: 11 });
+      expect(endScrubMock).toHaveBeenCalledWith(5.5);
+      expect(endScrubMock).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+    }
   });
 
   it("initiates scrub on handle pointer down", () => {

@@ -19,6 +19,7 @@ import { TextAiAvatarsSection } from "../text/sections/TextAiAvatarsSection";
 import { AudioSection } from "../audio/sections/AudioSection";
 import { AudioStyleSection } from "../video/sections/AudioStyleSection";
 import { AudioBasicTab } from "../audio/tabs/AudioBasicTab";
+import { VoicevoxPanel } from "@/features/voicevox/VoicevoxPanel";
 import { AudioVoiceChangerTab } from "../audio/tabs/AudioVoiceChangerTab";
 import { EffectsFiltersSection } from "../effects/sections/EffectsFiltersSection";
 import { StickerSettingsSection } from "../image/sections/StickerSettingsSection";
@@ -306,6 +307,9 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
       {/* Legacy: Playback speed, reverse, freeze frame (without tabs) */}
       {/* Removed - audio clips now use tabbed interface */}
       {/* Audio Clip Tabs */}
+      {isAudioClip && activePropertyTab === "basic" && selectedClip.voicevox && (
+        <VoicevoxPanel key={`${selectedClip.id}:${selectedClip.mediaId}`} clip={selectedClip} />
+      )}
       {isAudioClip && activePropertyTab === "basic" && (
         <AudioBasicTab
           selectedClip={selectedClip}

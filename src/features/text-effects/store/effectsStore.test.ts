@@ -1,5 +1,9 @@
 // src/features/text-effects/store/effectsStore.test.ts
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/api/localCatalog", () => ({
+  requestLocalCatalog: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 import { useEffectsStore } from "./effectsStore";
 import { TextEffectsApi } from "../api/textEffectsApi";
 import { getTextEffectCache } from "../cache/persistentCache";
@@ -103,7 +107,9 @@ describe("useEffectsStore", () => {
     const state = useEffectsStore.getState();
     expect(state.indexLoading).toBe(false);
     expect(state.indexError).toBeNull();
-    expect(state.index["metallic"]).toEqual(mockIndexItems);
+    expect(state.index["metallic"]).toEqual(
+      mockIndexItems.map((item) => ({ ...item, thumbnailUrl: "" })),
+    );
     expect(fetchMock).toHaveBeenCalledWith(`${getApiBaseUrl()}/text-effects/metallic`, expect.any(Object));
   });
 

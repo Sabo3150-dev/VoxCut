@@ -44,8 +44,8 @@ describe("Stickers Store & Cache Manager", () => {
   const mockItem = {
     id: "sticker-123",
     name: "Happy Sticker",
-    thumbnailUrl: "http://example.com/sticker.png",
-    lottieUrl: "http://example.com/sticker.json",
+    thumbnailUrl: "http://localhost/sticker.png",
+    lottieUrl: "http://localhost/sticker.json",
   } as StickerItem;
 
   describe("StickerCacheManager", () => {

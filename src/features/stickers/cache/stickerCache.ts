@@ -1,3 +1,4 @@
+import { fetchLocalCatalogMedia } from "@/lib/api/catalogMedia";
 /**
  * Sticker Cache Manager
  *
@@ -303,7 +304,7 @@ class StickerCacheManager implements ICacheParticipant {
     relativePath: string,
     expectedSha256?: string,
   ): Promise<{ bytes: number; sha256: string }> {
-    const response = await fetch(url);
+    const response = await fetchLocalCatalogMedia(url);
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }

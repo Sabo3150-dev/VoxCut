@@ -62,7 +62,7 @@ describe("FilterCacheManager — In-Memory & Fallback Cache Safety", () => {
           category: "cinematic",
           description: "",
           thumbnail: "",
-          url: "https://api.clypra.com/filters/test.json",
+          url: "http://localhost/filters/test.json",
         };
 
         const cached = await filterCacheManager.downloadFilter(filterToDownload);

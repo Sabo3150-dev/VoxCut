@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 /**
  * Filters API Client
  * Handles all API calls for color grading filters
@@ -14,7 +15,7 @@ export class FiltersApi {
    */
   static async getManifest(): Promise<{ categories: Array<{ id: string; name: string; count: number }>; totalFilters: number }> {
     try {
-      const response = await fetch(`${API_BASE_URL}/filters/manifest`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/filters/manifest`, {
         headers: getApiHeaders(),
       });
 
@@ -43,7 +44,7 @@ export class FiltersApi {
    */
   static async getCategories(): Promise<FilterCategory[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/filters/categories`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/filters/categories`, {
         headers: getApiHeaders(),
       });
 
@@ -72,7 +73,7 @@ export class FiltersApi {
    */
   static async getByCategory(category: string): Promise<FilterAsset[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/filters/${category}`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/filters/${category}`, {
         headers: getApiHeaders(),
       });
 
@@ -103,7 +104,7 @@ export class FiltersApi {
    */
   static async getById(category: string, id: string): Promise<FilterAsset> {
     try {
-      const response = await fetch(`${API_BASE_URL}/filters/${category}/${id}`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/filters/${category}/${id}`, {
         headers: getApiHeaders(),
       });
 
@@ -132,7 +133,7 @@ export class FiltersApi {
    */
   static async search(query: string): Promise<FilterAsset[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/filters/search?q=${encodeURIComponent(query)}`, {
+      const response = await requestLocalCatalog(`${API_BASE_URL}/filters/search?q=${encodeURIComponent(query)}`, {
         headers: getApiHeaders(),
       });
 

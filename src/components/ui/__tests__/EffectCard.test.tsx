@@ -14,7 +14,7 @@ describe("EffectCard Component", () => {
     category: "3d",
     name: "Classic 3D",
     text: "CLYPRA",
-    thumbnail: "http://example.com/thumbnail.png",
+    thumbnail: "http://localhost/thumbnail.png",
     thumbnailUrl: "",
     description: "A classic 3D text effect",
     tags: ["3d", "classic"],
@@ -49,7 +49,7 @@ describe("EffectCard Component", () => {
     
     const img = screen.getByRole("img") as HTMLImageElement;
     expect(img).toBeInTheDocument();
-    expect(img.src).toBe("http://example.com/thumbnail.png");
+    expect(img.src).toBe("http://localhost/thumbnail.png");
     expect(img.alt).toBe("Classic 3D");
   });
 

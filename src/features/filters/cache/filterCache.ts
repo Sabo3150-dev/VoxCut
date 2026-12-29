@@ -1,3 +1,4 @@
+import { fetchLocalCatalogMedia } from "@/lib/api/catalogMedia";
 /**
  * Filter Cache Manager
  * Handles downloading and caching filter JSON definitions from the API to disk
@@ -151,7 +152,7 @@ class FilterCacheManager {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-            const res = await fetch(finalFilter.url, { signal: controller.signal });
+            const res = await fetchLocalCatalogMedia(finalFilter.url, { signal: controller.signal });
             clearTimeout(timeoutId);
 
             if (res.ok) {

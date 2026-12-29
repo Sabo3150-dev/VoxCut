@@ -103,7 +103,9 @@ if (existsSync(pkgJsonPath) && existsSync(tauriConfPath)) {
 
   assert(Boolean(pkg.version), `package.json version defined (${pkg.version})`);
   assert(tauri.version === pkg.version, `tauri.conf.json version matches package.json (${tauri.version})`);
-  assert(tauri.identifier === "com.deenminder.clypra" || tauri.identifier.includes("clypra"), `tauri.conf.json identifier is valid (${tauri.identifier})`);
+  assert(tauri.identifier === "io.github.sabo3150dev.voxcut", `tauri.conf.json identifier is valid (${tauri.identifier})`);
+  assert(tauri.productName === "VoxCut", "Desktop product name is VoxCut");
+  assert(tauri.bundle.createUpdaterArtifacts === false && !tauri.plugins?.updater, "VoxCut is isolated from the upstream updater");
 }
 
 // ── 3. Microsoft Store MSIX Staging Validation ───────────────────────────
@@ -121,14 +123,14 @@ console.log("\n4. Detecting built bundles and checking process startup...");
 
 const candidateBinaries = [
   // macOS .app bundle binary
-  join(srcTauriDir, "target", "release", "bundle", "macos", "Clypra.app", "Contents", "MacOS", "clypra"),
-  join(srcTauriDir, "target", "debug", "bundle", "macos", "ClypraDev.app", "Contents", "MacOS", "clypra"),
+  join(srcTauriDir, "target", "release", "bundle", "macos", "VoxCut.app", "Contents", "MacOS", "clypra"),
+  join(srcTauriDir, "target", "debug", "bundle", "macos", "VoxCut.app", "Contents", "MacOS", "clypra"),
   // Linux binaries
   join(srcTauriDir, "target", "release", "clypra"),
   join(srcTauriDir, "target", "debug", "clypra"),
   // Windows binaries
   join(srcTauriDir, "target", "release", "clypra.exe"),
-  join(srcTauriDir, "target", "release", "bundle", "nsis", "Clypra.exe"),
+  join(srcTauriDir, "target", "release", "bundle", "nsis", "VoxCut.exe"),
   join(srcTauriDir, "target", "debug", "clypra.exe"),
   // Native CLI binary
   join(rootDir, "crates", "clypra-native-cli", "target", "release", "clypra-native-cli"),

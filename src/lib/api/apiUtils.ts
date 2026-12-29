@@ -1,39 +1,23 @@
 /**
- * Shared API Utilities
- * Common functions used across all API clients
+ * Shared local catalog namespace and request metadata.
  */
 
-const DEFAULT_API_BASE_URL = "https://clypra-worker-api.abdulkabirmusa.com/api/v1";
-const API_BASE_URL = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || DEFAULT_API_BASE_URL;
-const API_KEY = (typeof import.meta !== "undefined" && import.meta.env?.VITE_CLYPRA_API_KEY) || "";
+const API_BASE_URL = "/voxcut-catalog";
 
 /**
- * Create headers with API key for authenticated requests
- * Used by all API clients (text-effects, video-effects, audio, stickers, filters, transitions, etc.)
+ * Catalog metadata. No credentials are required for bundled assets.
  */
 export function getApiHeaders(): HeadersInit {
   const headers: HeadersInit = {
     "Content-Type": "application/json",
-    "X-Clypra-Client": "clypra-desktop-v1",
   };
-
-  if (API_KEY) {
-    headers["X-API-Key"] = API_KEY;
-  }
 
   return headers;
 }
 
 /**
- * Get the base API URL
+ * Get the local catalog namespace used by cache keys and asset routes.
  */
 export function getApiBaseUrl(): string {
   return API_BASE_URL;
-}
-
-/**
- * Get the API key
- */
-export function getApiKey(): string {
-  return API_KEY;
 }

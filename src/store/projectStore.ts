@@ -235,7 +235,7 @@ export const normalizeMediaAsset = (asset: MediaAsset): MediaAsset => {
       asset.name || normalizedPath || "",
     );
 
-  if (isImageExt && asset.type !== "image") {
+  if (isImageExt && asset.type !== "image" && !asset.voicevox) {
     return {
       ...asset,
       path: normalizedPath,

@@ -27,6 +27,7 @@ import {
 import { clipHasAudio } from "@/core/media/mediaAudioDetection";
 import { useI18n } from "@/i18n";
 import { toast } from "@/lib/toast";
+import { speakerIconUrl } from "@/features/voicevox/voicevox";
 
 import { timeToPixel, pixelToTime } from "@/lib/timeline/timelineViewport";
 import { SNAP_THRESHOLD_SECONDS } from "@/lib/snap/snapConstants";
@@ -1260,6 +1261,9 @@ const ClipInner: React.FC<ClipProps> = ({
               data-testid="audio-clip-header-bar"
               className="pointer-events-none flex h-4 shrink-0 items-center gap-1 p-0.5 select-none bg-clypra-clip-badge-bg/60 border-b border-clypra-clip-metadata-border overflow-hidden"
             >
+              {speakerIconUrl(clip.voicevox?.icon) && (
+                <img src={speakerIconUrl(clip.voicevox?.icon)} alt="" className="h-3.5 w-3.5 shrink-0 rounded-sm object-contain" />
+              )}
               <span
                 data-testid="audio-clip-name-badge"
                 className="truncate rounded-[3px] bg-clypra-clip-badge-bg px-1.5 py-px text-[9px] font-semibold tracking-wide text-timeline-clip-text"
@@ -1703,6 +1707,7 @@ const arePropsEqual = (prevProps: ClipProps, nextProps: ClipProps) => {
     prevProps.clip.trackId !== nextProps.clip.trackId ||
     prevProps.clip.kind !== nextProps.clip.kind ||
     prevProps.clip.name !== nextProps.clip.name ||
+    prevProps.clip.voicevox !== nextProps.clip.voicevox ||
     ((prevProps.clip.kind === "text" ||
       prevProps.clip.kind === "text-template") &&
       (nextProps.clip.kind === "text" ||

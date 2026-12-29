@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const viteBinary = process.platform === "win32"
-  ? "node_modules/.bin/vite.cmd"
-  : "node_modules/.bin/vite";
-const child = spawn(viteBinary, process.argv.slice(2), {
+const viteEntry = fileURLToPath(new URL("../node_modules/vite/bin/vite.js", import.meta.url));
+const child = spawn(process.execPath, [viteEntry, ...process.argv.slice(2)], {
   stdio: "inherit",
   env: { ...process.env, CLYPRA_DEV: "1" },
 });

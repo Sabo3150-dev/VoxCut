@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 import { TextEffectDefinition } from "../types/types";
 import { TemplateDefinition } from "@/features/text-templates/types";
 import { getApiHeaders, getApiBaseUrl } from "@/lib/api";
@@ -53,7 +54,7 @@ export const TextEffectsApi = {
   // 0. Checks if the API is online by hitting the health endpoint
   async checkApiHealth(): Promise<boolean> {
     try {
-      const res = await fetch(`${BASE}/health`, {
+      const res = await requestLocalCatalog(`${BASE}/health`, {
         headers: getApiHeaders(),
       });
       if (!res.ok) return false;
@@ -67,7 +68,7 @@ export const TextEffectsApi = {
   // 1. Fetch summaries for category tab picker UI
   async getEffectsIndex(options: { forceRefresh?: boolean } = {}): Promise<TextEffectSummary[]> {
     try {
-      const res = await fetch(`${BASE}/text-effects`, {
+      const res = await requestLocalCatalog(`${BASE}/text-effects`, {
         cache: options.forceRefresh ? "no-store" : "default",
         headers: getApiHeaders(),
       });
@@ -100,7 +101,7 @@ export const TextEffectsApi = {
         }
       }
 
-      const res = await fetch(`${BASE}/text-effects/${category}`, {
+      const res = await requestLocalCatalog(`${BASE}/text-effects/${category}`, {
         cache: options.forceRefresh ? "no-store" : "default",
         headers: getApiHeaders(),
       });
@@ -155,7 +156,7 @@ export const TextEffectsApi = {
       const endpoint = options.revisionId
         ? `${endpointBase}/${id}/revisions/${options.revisionId}`
         : `${endpointBase}/${id}`;
-      const res = await fetch(endpoint, {
+      const res = await requestLocalCatalog(endpoint, {
         cache: options.forceRefresh ? "no-store" : "default",
         headers: getApiHeaders(),
       });
@@ -226,7 +227,7 @@ export const TextEffectsApi = {
       const cached = await textTemplatePersistentCache.get("__catalog__", category, undefined, { maxAgeMs: 30 * 60 * 1000 });
       if (Array.isArray(cached) && cached.length > 0) return cached as TemplateDefinition[];
     }
-    const res = await fetch(`${BASE}/text-templates/${category}`, {
+    const res = await requestLocalCatalog(`${BASE}/text-templates/${category}`, {
       headers: getApiHeaders(),
       cache: options.forceRefresh ? "no-store" : "default",
     });
@@ -256,7 +257,7 @@ export const TextEffectsApi = {
    * Template Studio (/text-templates/caption).
    */
   async getCaptionCatalog(options: { forceRefresh?: boolean } = {}): Promise<TextEffectSummary[]> {
-    const res = await fetch(`${BASE}/captions`, {
+    const res = await requestLocalCatalog(`${BASE}/captions`, {
       cache: options.forceRefresh ? "no-store" : "default",
       headers: getApiHeaders(),
     });
@@ -388,7 +389,7 @@ export const TextEffectsApi = {
     const endpoint = options.revisionId
       ? `${BASE}/text-templates/${category}/${id}/revisions/${options.revisionId}`
       : `${BASE}/text-templates/${category}/${id}`;
-    const res = await fetch(endpoint, {
+    const res = await requestLocalCatalog(endpoint, {
       cache: options.forceRefresh ? "no-store" : "default",
       headers: getApiHeaders(),
     });
@@ -420,7 +421,7 @@ export const TextEffectsApi = {
     const headers = { ...getApiHeaders() } as Record<string, string>;
     const etag = this._templateEtags.get(cacheKey);
     if (etag) headers["If-None-Match"] = etag;
-    const response = await fetch(endpoint, { headers });
+    const response = await requestLocalCatalog(endpoint, { headers });
     if (response.status === 304) {
       const cached = this._templateCache.get(cacheKey);
       if (cached?.kind === "text-template") return cached as TextTemplateArtifact;
@@ -436,7 +437,7 @@ export const TextEffectsApi = {
 
   async submitTextTemplate(artifact: TextTemplateArtifact, media: { thumbnailDataUrl?: string; previewDataUrl?: string } = {}): Promise<any> {
     const idempotencyKey = `template-submit:${artifact.metadata.id}:${artifact.revision.contentHash}:${Date.now()}`;
-    const response = await fetch(`${BASE}/text-templates/submissions`, {
+    const response = await requestLocalCatalog(`${BASE}/text-templates/submissions`, {
       method: "POST",
       headers: { ...getApiHeaders(), "Idempotency-Key": idempotencyKey },
       body: JSON.stringify({ artifact, ...media }),
@@ -466,7 +467,7 @@ export const TextEffectsApi = {
    * Requires API key with admin permissions
    */
   async purgeServerKVCache(): Promise<{ success: boolean; totalDeleted: number; results: any[] }> {
-    const res = await fetch(`${BASE}/admin/purge-kv`, {
+    const res = await requestLocalCatalog(`${BASE}/admin/purge-kv`, {
       method: "POST",
       headers: getApiHeaders(),
     });
@@ -483,7 +484,7 @@ export const TextEffectsApi = {
    * Requires API key with admin permissions
    */
   async purgeServerCacheAPI(): Promise<{ success: boolean; purged: number; total: number }> {
-    const res = await fetch(`${BASE}/admin/purge-cache`, {
+    const res = await requestLocalCatalog(`${BASE}/admin/purge-cache`, {
       method: "POST",
       headers: getApiHeaders(),
     });
@@ -514,7 +515,7 @@ export const TextEffectsApi = {
     }
 
     // Clear server-side caches
-    const res = await fetch(`${BASE}/admin/purge-all`, {
+    const res = await requestLocalCatalog(`${BASE}/admin/purge-all`, {
       method: "POST",
       headers: getApiHeaders(),
     });

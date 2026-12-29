@@ -12,9 +12,6 @@ interface ImportMetaEnv {
   readonly VITE_CLYPRA_NATIVE_SURFACE?: "0" | "1";
   readonly VITE_CLYPRA_EMBEDDED_PREVIEW_ONLY?: "1";
 
-  /** Clypra API key for backend requests. */
-  readonly VITE_CLYPRA_API_KEY?: string;
-
   /** Optional body segmentation runtime override (mediapipe | onnx | heuristic). */
   readonly VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME?: string;
   readonly VITE_CLYPRA_BODY_SEGMENTATION_RUNTIME_SCRIPT_URL?: string;

@@ -45,7 +45,6 @@ export function isDialogBlockingEditorShortcuts(): boolean {
     ui.showNewProjectModal ||
     ui.showSettingsModal ||
     ui.showTransferModal ||
-    ui.showAccountModal ||
     ui.pasteAttributesDialogOpen
   ) {
     return true;

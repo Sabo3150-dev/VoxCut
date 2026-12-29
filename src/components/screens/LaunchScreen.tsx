@@ -303,7 +303,7 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
         multiple: false,
         filters: [
           {
-            name: "Clypra Project",
+            name: t("menu.clypra"),
             extensions: ["clypra", "json"],
           },
         ],

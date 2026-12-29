@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 // src/features/text-effects/store/effectsStore.ts
 import { create } from "zustand";
 import type { EffectIndexItem, EffectFullDefinition } from "../types/types";
@@ -100,7 +101,7 @@ export const useEffectsStore = create<EffectsState>((set, get) => ({
     set({ indexLoading: true, indexError: null });
 
     try {
-      const res = await fetch(`${API_BASE}/text-effects/${catKey}`, {
+      const res = await requestLocalCatalog(`${API_BASE}/text-effects/${catKey}`, {
         cache: options.forceRefresh ? "no-store" : "reload",
         headers: getApiHeaders(),
       });
@@ -245,7 +246,7 @@ export const useEffectsStore = create<EffectsState>((set, get) => ({
     const endpoint = requestedRevisionId
       ? `${API_BASE}/text-effects/${catKey}/${id}/revisions/${requestedRevisionId}`
       : `${API_BASE}/text-effects/${catKey}/${id}`;
-    const res = await fetch(endpoint, {
+    const res = await requestLocalCatalog(endpoint, {
       cache: "reload",
       headers: getApiHeaders(),
     });
@@ -344,7 +345,7 @@ export const useEffectsStore = create<EffectsState>((set, get) => ({
     const requestedRevisionId = (
       state.index[catKey]?.find((item) => item.id === id) as any
     )?.revisionId;
-    fetch(
+    requestLocalCatalog(
       requestedRevisionId
         ? `${API_BASE}/text-effects/${catKey}/${id}/revisions/${requestedRevisionId}`
         : `${API_BASE}/text-effects/${catKey}/${id}`,

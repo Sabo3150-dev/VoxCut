@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 /**
  * Clypra Video Effects API Client
  *
@@ -29,7 +30,7 @@ export class VideoEffectsApi {
    */
   static async getVideoEffectsManifest(): Promise<any> {
     try {
-      const res = await fetch(`${BASE}/video-effects/manifest`, {
+      const res = await requestLocalCatalog(`${BASE}/video-effects/manifest`, {
         headers: getApiHeaders(),
       });
 
@@ -58,7 +59,7 @@ export class VideoEffectsApi {
    */
   static async getBodyEffectsManifest(): Promise<any> {
     try {
-      const res = await fetch(`${BASE}/body-effects/manifest`, {
+      const res = await requestLocalCatalog(`${BASE}/body-effects/manifest`, {
         headers: getApiHeaders(),
       });
 
@@ -86,7 +87,7 @@ export class VideoEffectsApi {
    * Fetch all renderer-based video effects
    */
   static async getRendererEffects(): Promise<EffectPreset[]> {
-    const res = await fetch(`${BASE}/body-effects/video`, {
+    const res = await requestLocalCatalog(`${BASE}/body-effects/video`, {
       headers: getApiHeaders(),
     });
 
@@ -102,7 +103,7 @@ export class VideoEffectsApi {
    */
   static async getRendererEffectsByCategory(category: string): Promise<EffectPreset[]> {
     try {
-      const res = await fetch(`${BASE}/video-effects/${category}`, {
+      const res = await requestLocalCatalog(`${BASE}/video-effects/${category}`, {
         headers: getApiHeaders(),
       });
 
@@ -130,7 +131,7 @@ export class VideoEffectsApi {
    * Fetch a specific renderer-based effect by ID
    */
   static async getRendererEffectById(id: string): Promise<EffectPreset> {
-    const res = await fetch(`${BASE}/body-effects/${id}`, {
+    const res = await requestLocalCatalog(`${BASE}/body-effects/${id}`, {
       headers: getApiHeaders(),
     });
 
@@ -151,7 +152,7 @@ export class VideoEffectsApi {
       return this._blobCache.get(cacheKey)!;
     }
 
-    const res = await fetch(`https://raw.githubusercontent.com/AIEraDev/clypra-api/main/public/effect-previews/${category}/${effectId}.webm`, { headers: getApiHeaders() });
+    const res = await requestLocalCatalog(`${BASE}/effect-previews/${category}/${effectId}.webm`, { headers: getApiHeaders() });
 
     if (!res.ok) {
       throw new Error(`Failed to download preview for effect "${effectId}": ${res.statusText}`);
@@ -181,7 +182,7 @@ export class VideoEffectsApi {
    * Search renderer-based effects
    */
   static async searchRendererEffects(query: string): Promise<EffectPreset[]> {
-    const res = await fetch(`${BASE}/video-effects/search?q=${encodeURIComponent(query)}`, {
+    const res = await requestLocalCatalog(`${BASE}/video-effects/search?q=${encodeURIComponent(query)}`, {
       headers: getApiHeaders(),
     });
 
@@ -196,7 +197,7 @@ export class VideoEffectsApi {
    * Fetch all body effects
    */
   static async getBodyEffects(): Promise<EffectPreset[]> {
-    const res = await fetch(`${BASE}/body-effects/body`, {
+    const res = await requestLocalCatalog(`${BASE}/body-effects/body`, {
       headers: getApiHeaders(),
     });
 
@@ -211,7 +212,7 @@ export class VideoEffectsApi {
    * Fetch a specific effect by ID
    */
   static async getEffectById(id: string): Promise<EffectPreset> {
-    const res = await fetch(`${BASE}/body-effects/${id}`, {
+    const res = await requestLocalCatalog(`${BASE}/body-effects/${id}`, {
       headers: getApiHeaders(),
     });
 

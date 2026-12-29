@@ -34,13 +34,13 @@ describe("EffectGrid Component", () => {
       id: "neon-glow",
       name: "Neon Glow",
       category: "neon",
-      thumbnail: "http://example.com/neon.png",
+      thumbnail: "http://localhost/neon.png",
     },
     {
       id: "metal-rust",
       name: "Metal Rust",
       category: "metallic",
-      thumbnail: "http://example.com/metal.png",
+      thumbnail: "http://localhost/metal.png",
     },
   ];
 
@@ -55,7 +55,7 @@ describe("EffectGrid Component", () => {
             id: "bold-clean",
             name: "Bold Clean",
             category: "essentials",
-            thumbnail: "http://example.com/bold-clean.png",
+            thumbnail: "http://localhost/bold-clean.png",
           },
         ],
         "3d": [
@@ -63,7 +63,7 @@ describe("EffectGrid Component", () => {
             id: "classic-3d",
             name: "Classic 3D",
             category: "3d",
-            thumbnail: "http://example.com/3d.png",
+            thumbnail: "http://localhost/3d.png",
           },
         ],
         neon: [
@@ -71,7 +71,7 @@ describe("EffectGrid Component", () => {
             id: "neon-glow",
             name: "Neon Glow",
             category: "neon",
-            thumbnail: "http://example.com/neon.png",
+            thumbnail: "http://localhost/neon.png",
           },
         ],
       },
@@ -144,14 +144,13 @@ describe("EffectGrid Component", () => {
     expect(screen.queryByText("Alpha Essential")).not.toBeInTheDocument();
   });
 
-  it("renders private library bookmark toggle on effect cards", () => {
+  it("omits the retired private library bookmark toggle", () => {
     render(<EffectGrid />);
 
     const card = screen.getByText("Bold Clean").closest(".group");
     expect(card).toBeDefined();
     const bookmarkBtn = card!.querySelector("button[aria-pressed]") as HTMLButtonElement | null;
-    expect(bookmarkBtn).not.toBeNull();
-    expect(bookmarkBtn!.getAttribute("aria-pressed")).toBe("false");
+    expect(bookmarkBtn).toBeNull();
   });
 
   it("calls startDownload and completeDownload during apply download triggers without artificial delay", async () => {
@@ -177,8 +176,7 @@ describe("EffectGrid Component", () => {
     // Get the card container and query buttons inside it
     const card = screen.getByText("Bold Clean").closest(".group");
     expect(card).toBeDefined();
-    const buttons = card!.querySelectorAll("button");
-    const applyBtn = buttons[1];
+    const applyBtn = card!.querySelector("button[aria-label$='text effect to timeline']")!;
     fireEvent.click(applyBtn);
 
     expect(startDownloadSpy).toHaveBeenCalledWith("bold-clean");

@@ -1,3 +1,4 @@
+import { TIMELINE_TRACK_LABEL_WIDTH_PX, TIMELINE_CLIP_START_OFFSET_PX } from "@/lib/timeline/timelineViewport";
 import React, { useRef } from "react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
@@ -6,9 +7,9 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 import { getTimelineMaxPps, TIMELINE_MIN_PPS } from "@/lib/timeline/timelineZoom";
 
-function TestTimelineZoomContainer() {
+function TestTimelineZoomContainer({ workspaceEnd = 0 }: { workspaceEnd?: number }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  useTimelineZoom(containerRef, true);
+  useTimelineZoom(containerRef, true, undefined, workspaceEnd);
   return (
     <div
       ref={containerRef}
@@ -142,6 +143,28 @@ describe("useTimelineZoom discrete wheel notch traversal and stacking (W4)", () 
       }) as DOMRect;
     return scroller;
   }
+
+  it("keeps the zoom anchor under the pointer beyond the last clip", () => {
+    const { container, unmount } = render(<TestTimelineZoomContainer workspaceEnd={600} />);
+    const scroller = setupContainer(container);
+    scroller.scrollLeft = 5000;
+    const x = 400;
+    const localX = x - TIMELINE_TRACK_LABEL_WIDTH_PX - TIMELINE_CLIP_START_OFFSET_PX;
+    const time = (scroller.scrollLeft + localX) / useTimelineStore.getState().pixelsPerSecond;
+    try {
+      act(() => {
+        scroller.dispatchEvent(new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, clientX: x, deltaY: -100, ctrlKey: true,
+        }));
+        flushAllFrames();
+      });
+      const pps = useTimelineStore.getState().pixelsPerSecond;
+      expect(pps).toBeGreaterThan(10);
+      expect(Math.abs(time * pps - scroller.scrollLeft - localX)).toBeLessThan(1);
+    } finally {
+      unmount();
+    }
+  });
 
   it("traverses full working range in 6–7 notches for deltaY of 4, 10, and 100", async () => {
     for (const deltaY of [4, 10, 100]) {

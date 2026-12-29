@@ -48,7 +48,7 @@ describe("TemplateCard Component", () => {
     label: "Minimal Lower Third",
     thumbnail: "", // API returns empty string
     preview: "",
-    thumbnailUrl: "http://example.com/template-thumbnail.png", // fallback
+    thumbnailUrl: "http://localhost/template-thumbnail.png", // fallback
     durationFrames: 60,
     thumbnailFrame: 10,
     lottieData: null,
@@ -85,7 +85,7 @@ describe("TemplateCard Component", () => {
 
     const img = screen.getByRole("img") as HTMLImageElement;
     expect(img).toBeInTheDocument();
-    expect(img.src).toBe("http://example.com/template-thumbnail.png");
+    expect(img.src).toBe("http://localhost/template-thumbnail.png");
     expect(img.alt).toBe("Minimal Lower Third");
   });
 

@@ -34,13 +34,13 @@ describe("TextEffectGrid Component", () => {
       id: "neon-glow",
       name: "Neon Glow",
       category: "neon",
-      thumbnail: "http://example.com/neon.png",
+      thumbnail: "http://localhost/neon.png",
     },
     {
       id: "metal-rust",
       name: "Metal Rust",
       category: "metallic",
-      thumbnail: "http://example.com/metal.png",
+      thumbnail: "http://localhost/metal.png",
     },
   ];
 
@@ -55,7 +55,7 @@ describe("TextEffectGrid Component", () => {
             id: "bold-clean",
             name: "Bold Clean",
             category: "essentials",
-            thumbnail: "http://example.com/bold-clean.png",
+            thumbnail: "http://localhost/bold-clean.png",
           },
         ],
         "3d": [
@@ -63,7 +63,7 @@ describe("TextEffectGrid Component", () => {
             id: "classic-3d",
             name: "Classic 3D",
             category: "3d",
-            thumbnail: "http://example.com/3d.png",
+            thumbnail: "http://localhost/3d.png",
           },
         ],
         neon: [
@@ -71,7 +71,7 @@ describe("TextEffectGrid Component", () => {
             id: "neon-glow",
             name: "Neon Glow",
             category: "neon",
-            thumbnail: "http://example.com/neon.png",
+            thumbnail: "http://localhost/neon.png",
           },
         ],
       },
@@ -144,14 +144,13 @@ describe("TextEffectGrid Component", () => {
     expect(screen.queryByText("Alpha Essential")).not.toBeInTheDocument();
   });
 
-  it("renders private library bookmark toggle on effect cards", () => {
+  it("omits the retired private library bookmark toggle", () => {
     render(<TextEffectGrid />);
 
     const card = screen.getByText("Bold Clean").closest(".group");
     expect(card).toBeDefined();
     const bookmarkBtn = card!.querySelector("button[aria-pressed]") as HTMLButtonElement | null;
-    expect(bookmarkBtn).not.toBeNull();
-    expect(bookmarkBtn!.getAttribute("aria-pressed")).toBe("false");
+    expect(bookmarkBtn).toBeNull();
   });
 
   it("calls startDownload and completeDownload during apply download triggers without artificial delay", async () => {
@@ -177,8 +176,7 @@ describe("TextEffectGrid Component", () => {
     // Get the card container and query buttons inside it
     const card = screen.getByText("Bold Clean").closest(".group");
     expect(card).toBeDefined();
-    const buttons = card!.querySelectorAll("button");
-    const applyBtn = buttons[1];
+    const applyBtn = card!.querySelector("button[aria-label$='text effect to timeline']")!;
     fireEvent.click(applyBtn);
 
     expect(startDownloadSpy).toHaveBeenCalledWith("bold-clean");
@@ -220,8 +218,7 @@ describe("TextEffectGrid Component", () => {
     render(<TextEffectGrid onAddToTimeline={onAddToTimeline} />);
 
     const card = screen.getByText("Bold Clean").closest(".group");
-    const buttons = card!.querySelectorAll("button");
-    const applyBtn = buttons[1];
+    const applyBtn = card!.querySelector("button[aria-label$='text effect to timeline']")!;
     fireEvent.click(applyBtn);
 
     // Should apply immediately using cache with ZERO network call
@@ -246,8 +243,7 @@ describe("TextEffectGrid Component", () => {
     render(<TextEffectGrid onAddToTimeline={onAddToTimeline} />);
 
     const card = screen.getByText("Bold Clean").closest(".group");
-    const buttons = card!.querySelectorAll("button");
-    const applyBtn = buttons[1];
+    const applyBtn = card!.querySelector("button[aria-label$='text effect to timeline']")!;
 
     // Rapid clicks 5 times
     fireEvent.click(applyBtn);

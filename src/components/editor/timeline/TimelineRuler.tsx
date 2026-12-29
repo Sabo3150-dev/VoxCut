@@ -142,6 +142,7 @@ const MarkerPin: React.FC<MarkerPinProps> = ({
   return (
     <div
       ref={pin}
+      data-timeline-interactive="true"
       onMouseDown={handleMouseDown}
       onClick={handleClick}
       title={marker.name}
@@ -236,6 +237,7 @@ const MarkerPopover: React.FC<MarkerPopoverProps> = ({
   return (
     <div
       ref={popoverRef}
+      data-timeline-interactive="true"
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: "absolute",
@@ -502,6 +504,7 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({
       className="relative select-none overflow-visible"
       style={{
         height: 24,
+        touchAction: "none",
         background: "var(--color-timeline-ruler-bg)",
         zIndex: 5,
       }}

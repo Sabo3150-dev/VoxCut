@@ -1,29 +1,17 @@
-import { getApiBaseUrl } from "./apiUtils";
-
-function isLocalApiBase(): boolean {
-  try {
-    const hostname = new URL(getApiBaseUrl()).hostname;
-    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
-  } catch {
-    return false;
-  }
-}
-
-/** Resolve catalog media against the configured API during local development. */
+/** Prevent legacy catalog assets from loading over the internet. */
 export function resolveCatalogMediaUrl(value: unknown): unknown {
-  if (!isLocalApiBase() || typeof value !== "string" || !value) return value;
+  if (typeof value !== "string" || !value) return value;
 
   try {
-    const apiBase = new URL(getApiBaseUrl());
-    const parsed = new URL(value, apiBase);
-    if (parsed.pathname.startsWith("/media/")) {
-      return `${apiBase.origin}${parsed.pathname}${parsed.search}`;
-    }
+    const parsed = new URL(value, "http://localhost");
+    if (["data:", "blob:", "asset:"].includes(parsed.protocol)) return value;
+    if (["http:", "https:"].includes(parsed.protocol) &&
+        ["localhost", "127.0.0.1", "[::1]", "asset.localhost", "tauri.localhost"].includes(parsed.hostname)) return value;
   } catch {
-    // Preserve malformed or non-media values for the normal error path.
+    return "";
   }
 
-  return value;
+  return "";
 }
 
 export function resolveCatalogMedia<T extends Record<string, unknown>>(item: T): T {
@@ -34,4 +22,10 @@ export function resolveCatalogMedia<T extends Record<string, unknown>>(item: T):
     }
   }
   return next;
+}
+
+/** Download only a bundled or local catalog asset, including on retries. */
+export async function fetchLocalCatalogMedia(url: string, init?: RequestInit): Promise<Response> {
+  if (!resolveCatalogMediaUrl(url)) throw new Error("External catalog media is unavailable in VoxCut");
+  return fetch(url, { ...init, redirect: "error" });
 }

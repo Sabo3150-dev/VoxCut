@@ -10,6 +10,8 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useUIStore } from "@/store/uiStore";
 import { useRecordingStore } from "@/store/recordingStore";
+import { useVoicevoxDraftStore } from "@/features/voicevox/draft";
+import { VoicevoxDraftClip } from "@/features/voicevox/VoicevoxDraftClip";
 import { useI18n } from "@/i18n";
 import { GapManager } from "@/lib/timeline/gapManager";
 import {
@@ -50,7 +52,7 @@ import {
   getTimelineLaneClientX,
 } from "@/lib/timeline/timelineViewport";
 import { getTrackVisualSpec } from "@/lib/timeline/trackTypeConfig";
-import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
+import { snapToFrameBoundary } from "@/lib/utils/frameTime";
 import { findKeyframeSnap } from "@/lib/timeline/snapTargets";
 import {
   collectPlayheadSnapTargets,
@@ -96,7 +98,9 @@ export const Timeline: React.FC = () => {
   const setScrollLeft = useTimelineStore((s) => s.setScrollLeft);
   const setViewportWidth = useTimelineStore((s) => s.setViewportWidth);
   const snapGuides = useTimelineStore((s) => s.snapGuides);
-  const hasClips = clips.length > 0;
+  // A dedicated dialogue lane must be editable before its first synthesis.
+  const hasDialogueTrack = tracks.some((track) => track.voicevoxPreset);
+  const hasClips = clips.length > 0 || hasDialogueTrack;
 
   const [containerHeight, setContainerHeight] = useState(0);
 
@@ -109,6 +113,7 @@ export const Timeline: React.FC = () => {
   const { isPlaying, duration } = usePlaybackStatus();
   const { seek: transportSeek } = useTransportControls();
   const containerRef = useRef<HTMLDivElement>(null);
+  const rulerDragRef = useRef<React.PointerEventHandler<HTMLDivElement> | null>(null);
   const initialFitRevisionRef = useRef<number | null>(null);
   const wasPlayingRef = useRef(false);
   const runtime = useRenderRuntime();
@@ -152,6 +157,14 @@ export const Timeline: React.FC = () => {
 
   const overlayDismissNonce = useUIStore((s) => s.overlayDismissNonce);
   const voiceoverActive = useRecordingStore((s) => s.voiceoverActive);
+  useEffect(() => {
+    const { edit, close } = useVoicevoxDraftStore.getState();
+    if (edit && !tracks.some((track) => track.id === edit.trackId && track.visible && !track.locked && track.voicevoxPreset)) {
+      close(edit);
+    }
+  }, [tracks]);
+
+  const voicevoxDraft = useVoicevoxDraftStore((s) => s.draft);
   const voiceoverTargetTrackId = useRecordingStore(
     (s) => s.voiceoverTargetTrackId,
   );
@@ -267,7 +280,9 @@ export const Timeline: React.FC = () => {
   );
 
   // Consume extracted hooks
-  useTimelineZoom(containerRef, hasTimelineContent, hasClips ? duration : 0);
+  const [workspaceEnd, setWorkspaceEnd] = useState(0);
+  useEffect(() => setWorkspaceEnd(0), [projectLoadRevision]);
+  useTimelineZoom(containerRef, hasTimelineContent, hasClips ? duration : 0, workspaceEnd);
   const { isDraggingOver, isDraggingMedia } =
     useTimelineTauriDrop(containerRef);
   const {
@@ -399,14 +414,6 @@ export const Timeline: React.FC = () => {
     runtime.notifyZoom(pixelsPerSecond / 100);
   }, [runtime, pixelsPerSecond]);
 
-  // ── Clamp playhead to sequence bounds ──────────────────────────────────────
-  useEffect(() => {
-    const clock = getPlaybackClock();
-    if (duration > 0 && clock.time > duration) {
-      transportSeek(duration);
-    }
-  }, [duration, transportSeek]);
-
   // RAF-based auto-scroll with throttled state updates
   const autoScrollRafRef = useRef<number | null>(null);
   const lastScrollStateUpdateRef = useRef(0);
@@ -423,8 +430,12 @@ export const Timeline: React.FC = () => {
   const keepProgramTimeVisible = useCallback(
     (time: number) => {
       const container = containerRef.current;
-      if (!container || !hasClips || duration <= 0) return;
+      if (!container || !hasClips) return;
+      // The drag loop owns scrolling during pointer capture.
+      if (container.hasAttribute("data-playhead-dragging")) return;
 
+      // Preserve the parked position when zooming in on an otherwise empty lane.
+      if (time > duration) setWorkspaceEnd((end) => Math.max(end, time));
       const pps = pixelsPerSecondRef.current;
       const labelColumnWidth = getTimelineLabelColumnWidth(hasClips);
       const effectiveViewportWidth = Math.max(
@@ -438,7 +449,7 @@ export const Timeline: React.FC = () => {
       const rightEdge = leftEdge + effectiveViewportWidth;
       const maxScrollLeft = getTimelineMaxScrollLeft(
         container.clientWidth,
-        getTimelineCanvasDuration(duration),
+        getTimelineCanvasDuration(Math.max(duration, time)),
         pps,
         hasClips,
       );
@@ -697,10 +708,12 @@ export const Timeline: React.FC = () => {
   // but that is not timeline content. Keep the empty timeline on its own
   // canonical ruler range so the ruler/zoom never inherit source duration.
   const contentEnd = hasClips ? duration : 0;
-  const canvasDuration = getTimelineCanvasDuration(contentEnd);
-  const contentWidth =
-    Math.round(canvasDuration * pixelsPerSecond) +
-    TIMELINE_CLIP_START_OFFSET_PX;
+  // This is an editing surface only. Do not feed blank space into the
+  // playback clock, zoom-to-fit, program duration or export range.
+  const viewportSeconds = Math.max(0, viewportWidth - TIMELINE_CLIP_START_OFFSET_PX) / pixelsPerSecond;
+  const rulerEnd = hasClips ? Math.max(contentEnd, viewportSeconds, workspaceEnd) : 0;
+  const canvasDuration = getTimelineCanvasDuration(rulerEnd);
+  const contentWidth = Math.round(canvasDuration * pixelsPerSecond) + TIMELINE_CLIP_START_OFFSET_PX;
 
   const tracksContentHeight = useMemo(() => {
     if (!tracks.length) return 0;
@@ -724,6 +737,7 @@ export const Timeline: React.FC = () => {
       if (target.closest('[data-timeline-interactive="true"]')) return;
       // Don't seek when clicking on track labels (sticky left column)
       if (target.closest("[data-track-label]")) return;
+      if (target.closest("[data-timeline-ruler-header]") && rulerDragRef.current) return;
 
       clearSelection();
       setClipContextMenu(null);
@@ -746,7 +760,7 @@ export const Timeline: React.FC = () => {
       );
       const time = Math.max(
         0,
-        Math.min(pixelToTime(x, pixelsPerSecond), duration),
+        pixelToTime(x, pixelsPerSecond),
       );
 
       const frameRate = getPlaybackClock().frameRate;
@@ -774,8 +788,8 @@ export const Timeline: React.FC = () => {
 
       const targetTime =
         snapResult.snapped && snapResult.activeTarget
-          ? Math.max(0, Math.min(snapResult.time, duration))
-          : clampAndSnapProgramTime(time, duration, frameRate);
+          ? Math.max(0, snapResult.time)
+          : snapToFrameBoundary(time, frameRate);
 
       transportSeek(targetTime, {
         source: "timeline-click-seek",
@@ -795,7 +809,14 @@ export const Timeline: React.FC = () => {
 
   // Simple scroll handler — no cross-container sync needed
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    setScrollLeft(e.currentTarget.scrollLeft);
+    const position = e.currentTarget.scrollLeft;
+    setScrollLeft(position);
+    // Grow by one viewport near the right edge, including during edge scrubbing.
+    // Keep that space when scrolling back so zoom and reverse drags stay stable.
+    if (hasClips && position > 0 && position + viewportWidth >= contentWidth - 80) {
+      const reach = (position + viewportWidth - TIMELINE_CLIP_START_OFFSET_PX) / pixelsPerSecond;
+      setWorkspaceEnd((end) => Math.max(end, reach + Math.max(1, viewportSeconds)));
+    }
   };
 
   // Pre-group clips by trackId: O(N) single-pass bucket, avoiding O(M * N) filter on every render
@@ -922,6 +943,10 @@ export const Timeline: React.FC = () => {
           {hasTimelineContent && (
             <div
               data-timeline-ruler-header="true"
+              onPointerDown={(event) => {
+                if ((event.target as Element).closest('[data-timeline-interactive="true"], button, input')) return;
+                rulerDragRef.current?.(event);
+              }}
               className="bg-timeline-bg overflow-hidden"
               style={{
                 position: "sticky",
@@ -936,7 +961,7 @@ export const Timeline: React.FC = () => {
               <TimelineRuler
                 pixelsPerSecond={pixelsPerSecond}
                 scrollLeft={scrollLeft}
-                sequenceDuration={contentEnd}
+                sequenceDuration={rulerEnd}
                 startOffset={TIMELINE_CLIP_START_OFFSET_PX}
                 viewportWidthPx={viewportWidth}
               />
@@ -946,6 +971,11 @@ export const Timeline: React.FC = () => {
           {/* ── Row 2+: Track labels (sticky left) + Track clips ─────── */}
           {!hasClips ? (
             <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
+              {voicevoxDraft && (
+                <div className="relative h-10 shrink-0 mx-2 mt-2 bg-surface-raised/40 border border-border-default rounded" aria-label="VOICEVOX">
+                  <VoicevoxDraftClip draft={voicevoxDraft} pixelsPerSecond={pixelsPerSecond} />
+                </div>
+              )}
               <div className="relative flex h-full items-center px-8 py-8 md:px-16">
                 <div
                   className={`flex h-32 w-full items-center gap-5 rounded-xl border border-dashed px-10 transition-colors ${isDraggingMedia ? "border-editor-drop/70 bg-editor-drop/10" : "border-border/70 bg-surface-raised/20"}`}
@@ -1161,6 +1191,15 @@ export const Timeline: React.FC = () => {
                   );
                 })}
 
+                {voicevoxDraft && voicevoxDraft.trackId === null && (
+                  <>
+                    <div className="sticky left-0 flex items-center px-2 h-10 bg-surface-panel text-xs text-text-muted">VOICEVOX</div>
+                    <div className="relative h-10 bg-surface-raised/40" style={{ width: contentWidth, paddingLeft: TIMELINE_CLIP_START_OFFSET_PX }}>
+                      <div className="relative h-full"><VoicevoxDraftClip draft={voicevoxDraft} pixelsPerSecond={pixelsPerSecond} /></div>
+                    </div>
+                  </>
+                )}
+
                 {dragState?.willCreateNewTrack &&
                   dragState?.newTrackPosition === "below" && (
                     <div
@@ -1188,6 +1227,11 @@ export const Timeline: React.FC = () => {
                 }}
               >
                 <Playhead
+                  rulerDragRef={rulerDragRef}
+                  onScrubStart={() => {
+                    if (rulerEnd > contentEnd) setWorkspaceEnd(rulerEnd);
+                    if (previewMode === "source") exitSourceMode();
+                  }}
                   pixelsPerSecond={pixelsPerSecond}
                   duration={duration}
                   containerRef={containerRef}

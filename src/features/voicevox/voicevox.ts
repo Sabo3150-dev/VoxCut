@@ -1,0 +1,164 @@
+import { invoke } from "@tauri-apps/api/core";
+import { AddClipCommand, AddTrackCommand, UpdateClipCommand } from "@/core/history/commands";
+import { getPlaybackClock } from "@/core/playback";
+import { createAudioClip } from "@/lib/timeline/timelineClip";
+import { resolvePrimaryVideoTrackId, TRACK_TYPE_CONFIG } from "@/lib/timeline/trackTypeConfig";
+import { generateId } from "@/lib/utils";
+import { useHistoryStore } from "@/store/historyStore";
+import { useProjectStore } from "@/store/projectStore";
+import { getInsertIndexForNewTrack, useTimelineStore } from "@/store/timelineStore";
+import { useUIStore } from "@/store/uiStore";
+import type { Clip, Track } from "@/types";
+
+export interface VoicevoxSpeech {
+  text: string;
+  speakerUuid: string;
+  speakerName: string;
+  styleId: number;
+  styleName: string;
+  speed: number;
+  pitch: number;
+  intonation: number;
+  icon?: string;
+}
+
+export interface Speaker {
+  name: string;
+  speaker_uuid: string;
+  styles: { id: number; name: string }[];
+}
+
+export interface SpeakerIcon { id: number; icon: string | null }
+export interface SpeechResult { id: string; path: string; duration: number; size: number }
+
+export const loadSpeakers = () => invoke<Speaker[]>("voicevox_speakers");
+export const loadSpeakerIcons = (speakerUuid: string) =>
+  invoke<SpeakerIcon[]>("voicevox_speaker_icons", { speakerUuid });
+
+function request(speech: VoicevoxSpeech) {
+  const { text, styleId, speed, pitch, intonation } = speech;
+  return { text, styleId, speed, pitch, intonation };
+}
+
+export const previewSpeech = (speech: VoicevoxSpeech) =>
+  invoke<string>("voicevox_preview", { request: request(speech) });
+
+export function speakerIconUrl(icon?: string | null): string | undefined {
+  return icon && icon.length <= 700_000 && /^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(icon)
+    ? `data:image/png;base64,${icon}` : undefined;
+}
+
+export function estimateSpeechDuration(text: string, speed: number): number {
+  return text.trim() ? Math.max(0.3, Array.from(text.trim()).length / (6 * speed) + 0.2) : 0;
+}
+
+function isFree(trackId: string, clips: Clip[], start: number, duration: number, exclude?: string) {
+  return !clips.some((clip) => clip.trackId === trackId && clip.id !== exclude &&
+    start < clip.startTime + clip.duration && start + duration > clip.startTime);
+}
+
+export function speechErrorKey(reason: unknown) {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  if (message.includes("voicevox_overlap")) return "voicevox.overlap";
+  if (message.includes("voicevox_project_changed") || message.includes("voicevox_clip_changed")) return "voicevox.changed";
+  if (message.includes("voicevox_connection")) return "voicevox.offline";
+  return "voicevox.failed";
+}
+
+export interface SpeechPlacement {
+  trackId?: string;
+  startTime: number;
+}
+
+function newSpeechTrack({ text: _text, ...preset }: VoicevoxSpeech): Track {
+  return {
+    id: generateId("track"), name: "VOICEVOX", type: "audio", locked: false,
+    visible: true, muted: false, height: TRACK_TYPE_CONFIG.audio.height, voicevoxPreset: preset,
+  };
+}
+
+function ensurePrimaryTrack() {
+  const timeline = useTimelineStore.getState();
+  if (!resolvePrimaryVideoTrackId(timeline.tracks, timeline.mainVideoTrackId)) {
+    useHistoryStore.getState().execute(new AddTrackCommand({
+      id: generateId("track"), type: "video", name: "Video 1",
+      locked: false, visible: true, muted: false,
+      height: TRACK_TYPE_CONFIG.video.primaryHeight ?? TRACK_TYPE_CONFIG.video.height,
+    }, 0));
+  }
+}
+
+function insertSpeechTrack(track: Track) {
+  const index = getInsertIndexForNewTrack(useTimelineStore.getState().tracks, "audio");
+  useHistoryStore.getState().execute(new AddTrackCommand(track, index));
+}
+
+export function addSpeechTrack(speech: VoicevoxSpeech) {
+  const history = useHistoryStore.getState();
+  if (history.state.activeTransaction || !useProjectStore.getState().project) throw new Error("voicevox_project_changed");
+  const track = newSpeechTrack(speech);
+  history.beginTransaction("VOICEVOX");
+  ensurePrimaryTrack();
+  insertSpeechTrack(track);
+  history.commitTransaction();
+  return track;
+}
+
+export async function generateSpeechClip(
+  speech: VoicevoxSpeech,
+  original?: Clip,
+  canCommit = () => true,
+  placement?: SpeechPlacement,
+): Promise<Clip> {
+  const project = useProjectStore.getState().project;
+  if (!project) throw new Error("voicevox_project_changed");
+  const loadRevision = useTimelineStore.getState().projectLoadRevision;
+  const startTime = original?.startTime ?? placement?.startTime ?? Math.max(0, getPlaybackClock().time);
+  if (!Number.isFinite(startTime) || startTime < 0) throw new Error("voicevox_clip_changed");
+  const audio = await invoke<SpeechResult>("voicevox_generate", { request: request(speech) });
+  const reject = async (error: string): Promise<never> => {
+    await invoke("voicevox_discard", { id: audio.id }).catch(() => console.warn("Failed to discard unused VOICEVOX audio"));
+    throw new Error(error);
+  };
+  if (!canCommit() || useProjectStore.getState().project?.id !== project.id ||
+      useTimelineStore.getState().projectLoadRevision !== loadRevision) return reject("voicevox_project_changed");
+  if (!audio.path || !Number.isFinite(audio.duration) || audio.duration <= 0) return reject("voicevox_invalid_wav");
+
+  const timeline = useTimelineStore.getState();
+  const history = useHistoryStore.getState();
+  if (history.state.activeTransaction) return reject("voicevox_clip_changed");
+  const current = original && timeline.clips.find((clip) => clip.id === original.id);
+  if (original && (!current || current !== original)) return reject("voicevox_clip_changed");
+  const targetId = original?.trackId ?? placement?.trackId;
+  if (targetId && !timeline.tracks.some((item) => item.id === targetId && item.type === "audio" && !item.locked)) {
+    return reject("voicevox_clip_changed");
+  }
+  const availableTrack = timeline.tracks.find((track) =>
+    track.type === "audio" && !track.locked &&
+    (original || track.voicevoxPreset) && (!targetId || track.id === targetId) &&
+    isFree(track.id, timeline.clips, startTime, audio.duration, original?.id));
+  if (targetId && !availableTrack) return reject("voicevox_overlap");
+
+  const name = `${speech.speakerName} · ${speech.text.trim()}`;
+  const mediaId = generateId("media");
+  const track = availableTrack ?? newSpeechTrack(speech);
+  useProjectStore.getState().addMediaAsset({ id: mediaId, name, path: audio.path, type: "audio", duration: audio.duration, size: audio.size, voicevox: speech });
+  let clip: Clip;
+  if (current) {
+    const updates: Partial<Clip> = { name, mediaId, audioPath: audio.path, duration: audio.duration, trimIn: 0, trimOut: audio.duration, playbackMapping: { kind: "normal", speed: 1 }, speed: 1, voicevox: speech };
+    history.execute(new UpdateClipCommand(current.id, current, updates));
+    clip = { ...current, ...updates };
+  } else {
+    clip = { ...createAudioClip({ trackId: track.id, mediaId, name, startTime, duration: audio.duration, path: audio.path }), voicevox: speech };
+    const needsPrimary = !resolvePrimaryVideoTrackId(timeline.tracks, timeline.mainVideoTrackId);
+    if (!availableTrack || needsPrimary) {
+      history.beginTransaction("VOICEVOX");
+      ensurePrimaryTrack();
+      if (!availableTrack) insertSpeechTrack(track);
+    }
+    history.execute(new AddClipCommand(clip));
+    if (!availableTrack || needsPrimary) history.commitTransaction();
+  }
+  useUIStore.getState().selectClip(clip.id);
+  return clip;
+}

@@ -434,6 +434,35 @@ describe("Project Serialization Layer", () => {
     expect(snapshot.migrated).toBe(true);
   });
 
+  it("round-trips a VV lane and its voice settings before the first dialogue", () => {
+    const voicevoxPreset = {
+      speakerUuid: "speaker", speakerName: "めたん", styleId: 2, styleName: "ノーマル",
+      speed: 1.2, pitch: 0, intonation: 1,
+    };
+    const track: Track = {
+      id: "vv-1", name: "VOICEVOX", type: "audio", voicevoxPreset,
+      muted: false, visible: true, locked: false, height: 40,
+    };
+    const saved = toRustProject({
+      id: "vv-test", name: "VV", createdAt: 0, updatedAt: 0, aspectRatio: "16:9",
+      canvasWidth: 1920, canvasHeight: 1080, frameRate: 30, duration: 0,
+    }, { tracks: [track], clips: [], mediaAssets: [] });
+    const reopened = validateAndMigrateProjectPayload(JSON.parse(JSON.stringify(saved)));
+    expect(reopened.tracks.find((item) => item.id === track.id)?.voicevoxPreset).toEqual(voicevoxPreset);
+  });
+
+  it("keeps editable dialogue on VV assets after reimport from a saved project", () => {
+    const asset: MediaAsset = {
+      id: "asset-vv", type: "audio", name: "test", path: "C:/test/dialogue.wav", size: 1000, duration: 1.25,
+      voicevox: {
+        speakerUuid: "speaker", speakerName: "めたん", styleId: 2, styleName: "ノーマル",
+        speed: 1, pitch: 0, intonation: 1, text: "テスト",
+      },
+    };
+    const reopened = fromRustMediaAsset(JSON.parse(JSON.stringify(toRustMediaAsset(asset))));
+    expect(reopened.voicevox).toEqual(asset.voicevox);
+  });
+
   it("preserves track muted, solo, volume, and heightPreset across save and reopen", () => {
     const tracks: Track[] = [
       { id: "track-muted", type: "video", name: "Video 1", muted: true, solo: false, locked: false, visible: true, height: 68, volume: 0.75, heightPreset: "small" },

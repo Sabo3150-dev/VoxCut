@@ -36,6 +36,8 @@ pub mod sync_metrics;
 pub mod transfer;
 pub mod unified_cache;
 pub mod voiceover;
+pub mod voicevox;
+pub mod voxcut_mcp;
 pub mod whisper;
 
 pub use ai::*;
@@ -66,4 +68,6 @@ pub use sync_metrics::*;
 pub use transfer::*;
 pub use unified_cache::*;
 pub use voiceover::*;
+pub use voicevox::*;
+pub use voxcut_mcp::*;
 pub use whisper::*;

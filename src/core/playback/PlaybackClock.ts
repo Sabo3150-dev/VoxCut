@@ -416,6 +416,7 @@ export class PlaybackClock {
     sampledAtNs?: number,
   ): void {
     if (!Number.isFinite(time)) return;
+    if (this._state !== "playing" && this._time > this._duration) return;
     const validSpeed = Number.isFinite(speed)
       ? Math.max(0.1, Math.min(4, speed))
       : this._speed;
@@ -514,6 +515,7 @@ export class PlaybackClock {
    */
   resyncNativeClockPosition(time: number, speed: number = this._speed): void {
     if (!Number.isFinite(time) || this._speed < 0) return;
+    if (this._state !== "playing" && this._time > this._duration) return;
     this._consecutiveBackwardPollCount = 0;
     const validSpeed = Number.isFinite(speed)
       ? Math.max(0.1, Math.min(4, speed))
@@ -793,7 +795,7 @@ export class PlaybackClock {
    * If playback was active (or keepPlaying is true), continues playing seamlessly
    * from the new timestamp without forcing a pause.
    */
-  seek(time: number, options?: { keepPlaying?: boolean } | boolean): void {
+  seek(time: number, options?: { keepPlaying?: boolean; allowPastEnd?: boolean } | boolean): void {
     const seekRevision = ++this._seekRevision;
     this._consecutiveBackwardPollCount = 0;
     resetPlayheadPaintTracking();
@@ -809,7 +811,10 @@ export class PlaybackClock {
 
     const validTime =
       typeof time === "number" && !isNaN(time) && isFinite(time) ? time : 0;
-    const rawTime = Math.max(0, Math.min(validTime, this._duration));
+    // Editing may park the program playhead in a gap after the last clip.
+    // This never lengthens the sequence or changes running playback bounds.
+    const allowPastEnd = !shouldKeepPlaying && typeof options === "object" && options?.allowPastEnd;
+    const rawTime = Math.max(0, allowPastEnd ? validTime : Math.min(validTime, this._duration));
 
     // Snap seek time to nearest frame boundary of the project's frame rate
     const frameRate = this._frameRate;

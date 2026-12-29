@@ -38,7 +38,10 @@ export function useTimelineZoom(
   containerRef: RefObject<HTMLDivElement | null>,
   enabled = true,
   sequenceDuration?: number,
+  workspaceEnd = 0,
 ) {
+  const workspaceEndRef = useRef(workspaceEnd);
+  workspaceEndRef.current = workspaceEnd;
   const sequenceDurationRef = useRef(sequenceDuration);
   sequenceDurationRef.current = sequenceDuration;
 
@@ -121,7 +124,7 @@ export function useTimelineZoom(
       );
 
       const viewportEndSeconds = getTimelineViewportEndForDuration(
-        state.getTimelineEndTime(),
+        Math.max(state.getTimelineEndTime(), workspaceEndRef.current),
       );
       // Anchor: the time-point currently under the cursor stays fixed
       const currentAnimatedPps = spring.getCurrentPps();
@@ -224,7 +227,7 @@ export function useTimelineZoom(
       );
 
       const viewportEndSeconds = getTimelineViewportEndForDuration(
-        state.getTimelineEndTime(),
+        Math.max(state.getTimelineEndTime(), workspaceEndRef.current),
       );
       let anchorTime =
         (container.scrollLeft +

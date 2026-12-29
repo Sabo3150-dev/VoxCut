@@ -1,4 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+vi.mock("@/lib/api/localCatalog", () => ({
+  requestLocalCatalog: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 import { VideoEffectsApi } from "../api/videoEffectsApi";
 
 describe("VideoEffectsApi — Network & Cache Management Tests", () => {

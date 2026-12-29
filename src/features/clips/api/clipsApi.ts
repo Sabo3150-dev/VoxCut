@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 /**
  * Clips API module
  *
@@ -31,7 +32,7 @@ export const ClipsApi = {
         ...(cached?.etag ? { "If-None-Match": cached.etag } : {}),
       };
 
-      const res = await fetch(`${BASE}/clips`, { headers });
+      const res = await requestLocalCatalog(`${BASE}/clips`, { headers });
 
       if (res.status === 304 && cached) {
         return cached.data;
@@ -79,7 +80,7 @@ export const ClipsApi = {
         ...(cached?.etag ? { "If-None-Match": cached.etag } : {}),
       };
 
-      const res = await fetch(`${BASE}/clips/${category}`, { headers });
+      const res = await requestLocalCatalog(`${BASE}/clips/${category}`, { headers });
 
       if (res.status === 304 && cached) {
         return cached.data;

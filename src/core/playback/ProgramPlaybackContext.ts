@@ -39,6 +39,10 @@ export class ProgramPlaybackContext implements PlaybackContext {
   }
 
   seek(time: number): void {
+    if (time > this.clock.duration && this.clock.state !== "playing") {
+      this.clock.seek(time, { allowPastEnd: true });
+      return;
+    }
     this.clock.seek(time);
   }
 

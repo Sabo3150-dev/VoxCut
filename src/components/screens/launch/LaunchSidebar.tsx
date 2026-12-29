@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React from "react";
 import {
   Plus,
   FolderOpen,
@@ -7,14 +7,8 @@ import {
   Video,
   Camera,
   Smartphone,
-  User,
-  ChevronsUpDown,
-  UserCog,
-  LogOut,
 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
-import { useAccountStore } from "@/store/accountStore";
-import { useUIStore } from "@/store/uiStore";
 
 interface LaunchSidebarProps {
   isMacNativeWindow: boolean;
@@ -40,30 +34,6 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
   onOpenPhoneTransfer,
 }) => {
   const { t } = useI18n();
-  const user = useAccountStore((s) => s.user);
-  const signOut = useAccountStore((s) => s.signOut);
-  const toggleAccountModal = useUIStore((s) => s.toggleAccountModal);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const accountRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!accountOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        accountRef.current &&
-        !accountRef.current.contains(e.target as Node)
-      ) {
-        setAccountOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [accountOpen]);
-
-  const userInitials = user?.username
-    ? user.username.slice(0, 2).toUpperCase()
-    : null;
-
   return (
     <aside className="bg-surface-panel border-b lg:border-b-0 lg:border-r border-border-default py-1 px-1.5 flex flex-col justify-between gap-5 relative shrink-0 select-none">
       <div className="flex flex-col gap-2">
@@ -77,14 +47,14 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
         >
           <div className="flex items-center justify-center shrink-0 overflow-hidden">
             <img
-              src="/clypra.svg"
-              alt="Clypra Logo"
+              src="/voxcut.svg"
+              alt=""
               className="w-15 h-15 object-contain"
               draggable={false}
             />
           </div>
           <span className="text-3xl font-bold text-text-primary tracking-tight">
-            Clypra
+            {t("menu.clypra")}
           </span>
         </div>
 
@@ -184,89 +154,6 @@ export const LaunchSidebar: React.FC<LaunchSidebarProps> = ({
         )}
       </div>
 
-      {/* Bottom User Account & Settings */}
-      <div
-        ref={accountRef}
-        className="pt-3 border-t border-border-default relative"
-      >
-        {accountOpen && user && (
-          <div
-            role="dialog"
-            aria-label={t("account.modal.title")}
-            className="absolute bottom-full left-0 right-0 mb-2 rounded-md bg-surface-floating border border-border-default shadow-xl z-30 flex flex-col"
-          >
-            <div className="flex flex-col gap-0.5 p-1">
-              <span className="text-[13px] font-semibold text-text-primary truncate">
-                {user.username}
-              </span>
-              <span className="text-xs text-text-muted truncate">
-                {user.email}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 p-1 border-t border-border-subtle">
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountOpen(false);
-                  toggleAccountModal();
-                }}
-                className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-text-primary hover:bg-surface-elevated transition-colors text-left cursor-pointer"
-              >
-                <UserCog
-                  className="w-3.5 h-3.5 text-text-muted"
-                  aria-hidden="true"
-                />
-                <span>{t("launch.accountAndPlan")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountOpen(false);
-                  signOut();
-                }}
-                className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-danger hover:bg-surface-elevated transition-colors text-left cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t("launch.signOut")}</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => {
-            if (user) {
-              setAccountOpen((prev) => !prev);
-            } else {
-              toggleAccountModal();
-            }
-          }}
-          aria-expanded={user ? accountOpen : undefined}
-          aria-label={t("account.modal.title")}
-          className="w-full flex items-center gap-2.5 p-1.5 rounded-md hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-left cursor-pointer"
-        >
-          <div className="w-8 h-8 rounded-full border border-border-default bg-surface-elevated flex items-center justify-center shrink-0 text-xs font-semibold text-accent">
-            {userInitials ?? (
-              <User className="w-4 h-4 text-text-muted" aria-hidden="true" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[13px] font-semibold text-text-primary truncate">
-                {user ? user.username : t("account.modal.title")}
-              </span>
-            </div>
-            <p className="text-[11px] text-text-muted truncate">
-              {user ? user.email : t("launch.localWorkspace")}
-            </p>
-          </div>
-          <ChevronsUpDown
-            className="w-4 h-4 text-text-muted shrink-0"
-            aria-hidden="true"
-          />
-        </button>
-      </div>
     </aside>
   );
 };

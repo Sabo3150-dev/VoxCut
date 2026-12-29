@@ -60,7 +60,6 @@ describe("useKeyboardShortcuts - J/K/L Shuttle Transport", () => {
     vi.spyOn(PlaybackClockModule, "getPlaybackClock").mockReturnValue(mockClock as any);
     useUIStore.setState({
       previewMode: "program",
-      showAccountModal: false,
       showSettingsModal: false,
       showExportModal: false,
       showNewProjectModal: false,

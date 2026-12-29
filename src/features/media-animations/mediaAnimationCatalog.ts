@@ -1,3 +1,4 @@
+import { requestLocalCatalog } from "@/lib/api/localCatalog";
 /**
  * mediaAnimationCatalog.ts
  *
@@ -224,7 +225,7 @@ export async function fetchMediaAnimationCategory(
     const url = `${getApiBaseUrl()}/media-animations?category=${category}&fields=summary`;
     const t0 = performance.now();
     try {
-      const res = await fetch(url, {
+      const res = await requestLocalCatalog(url, {
         headers: getApiHeaders(),
         credentials: "include",
       });
@@ -362,7 +363,7 @@ export async function downloadManifest(
     version,
     async () => {
       const url = `${getApiBaseUrl()}/media-animations/${encodeURIComponent(slug)}/manifest`;
-      const response = await fetch(url, {
+      const response = await requestLocalCatalog(url, {
         headers: getApiHeaders(),
         credentials: "include",
       });

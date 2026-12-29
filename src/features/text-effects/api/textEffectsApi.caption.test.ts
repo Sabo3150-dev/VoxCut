@@ -1,4 +1,8 @@
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/api/localCatalog", () => ({
+  requestLocalCatalog: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args),
+}));
 import { TextEffectsApi } from "./textEffectsApi";
 import { getApiBaseUrl } from "@/lib/api";
 

@@ -97,7 +97,7 @@ export interface FontLoaderOptions {
    * a console warning. Set to true on Tauri where network CDN access is not
    * guaranteed and all fonts must be bundled.
    *
-   * Default: false (browser mode — legacy CDN fallback allowed).
+   * Default: true (bundled and system fonts).
    */
   offlineOnly?: boolean;
 }
@@ -112,7 +112,7 @@ class LocalFontLoader {
   private _idlePrewarmScheduled = false;
 
   constructor(options: FontLoaderOptions = {}) {
-    this.offlineOnly = options.offlineOnly ?? false;
+    this.offlineOnly = options.offlineOnly ?? true;
     // Only instantiate EngineFontLoader when CDN fallback is permitted.
     this.fallback = this.offlineOnly ? null : new EngineFontLoader();
   }

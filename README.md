@@ -1,4 +1,22 @@
-# Clypra
+# VoxCut
+
+VoxCut is a Windows-first desktop video editor in development for VOICEVOX narration and technical explainer videos. It is a fork of [Clypra](https://github.com/AIEraDev/Clypra), licensed under [MIT](LICENSE).
+
+## Windows development
+
+The local development environment uses Node.js 22, Rust, Visual Studio C++ Build Tools (x64), CMake, libclang, and FFmpeg development libraries. Install the FFmpeg libraries with vcpkg using `ffmpeg[core,avcodec,avdevice,avfilter,avformat,swresample,swscale]:x64-windows-static-md`.
+
+After installing the frontend dependencies with `npm ci`, run:
+
+```powershell
+.\scripts\voxcut-dev.cmd
+```
+
+The command starts PowerShell with a process-scoped execution policy for the development script. Use `-BuildOnly` to produce a debug desktop executable with the built frontend embedded. The development script supports the project-local dependencies under `src-tauri/ffmpeg-static/` and the portable Node.js 22 under `scratch/node22/`, as well as externally installed tools. The verified FFmpeg command-line executables are provisioned by the existing sidecar setup. VoxCut uses a separate application identifier and has no automatic update feed configured.
+
+For direct dialogue entry, select a voice in VOICEVOX and add a VV track. Double-click an empty position or an existing speech clip. Press Enter to synthesize or Escape to cancel. See [VV tracks and local MCP setup](docs/voxcut-mcp-architecture.md) for the optional stdio connection.
+
+## Upstream Clypra documentation
 
 <div align="center">
 
@@ -147,9 +165,15 @@ The full release quality gate is `npm run verify:gate:full`. Packaged desktop sm
 
 ### Catalogs and animations
 
-The editor consumes versioned catalogs from Clypra API. Text effects, text templates, captions, text animations, and media animations are separate API surfaces; captions use the dedicated `/api/v1/captions` path rather than the text-effect picker.
+VoxCut serves its asset catalog locally. Bundled text presets, caption styles, starter stickers, supported transitions and the built-in video effect pack are available without an account or internet connection. Categories with no bundled assets are empty until additional local catalog content is added.
 
-Author and validate catalog bundles in [`clypra-packages`](https://github.com/AIEraDev/clypra-packages), then use the manifest-driven workflow in [`clypra-studio`](https://github.com/AIEraDev/clypra-studio/blob/main/docs/catalog-workflow.md) to stage, verify, and publish them. Catalog bundles and API credentials stay outside Git.
+Feedback opens [VoxCut GitHub Issues](https://github.com/Sabo3150-dev/VoxCut/issues). Diagnostic reports are generated locally. Optional speech recognition model downloads require internet access, and phone transfer uses the local network.
+
+### VOICEVOX synthesis
+
+On Windows, `.\scripts\voxcut-dev.cmd` reuses the Engine at `127.0.0.1:50021` or starts `VOICEVOX\vv-engine\run.exe` from Program Files or the current user's LocalAppData\Programs. The Engine stays running for later sessions. `-BuildOnly` skips this step. For a custom installation, launch VOICEVOX manually and reconnect in the VOICEVOX tab.
+
+VoxCut displays the installed speakers and styles and synthesizes speech locally. Enter dialogue, preview it, and add it to the audio timeline. Select a generated clip to revise its dialogue and synthesize it again. The dashed draft uses an estimated duration, and synthesis sets the actual clip duration from its WAV file. Generated audio is saved in the operating system's VoxCut application data directory and retained for project reopening and undo. When publishing a video, follow the applicable VOICEVOX and character usage terms.
 
 ---
 

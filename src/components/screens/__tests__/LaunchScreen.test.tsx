@@ -117,7 +117,7 @@ describe("LaunchScreen — Redesigned Experience", () => {
       />,
     );
 
-    expect(screen.getAllByText("Clypra").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("VoxCut").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByPlaceholderText("Search projects...")).toBeDefined();
   });
 

@@ -246,10 +246,11 @@ export function getTrackVisualSpec(
  * All other empty tracks (secondary video, audio, text, overlay, etc.) are auto-pruned.
  */
 export function shouldAutoPruneTrack(
-  track: { id: string; type: string },
+  track: { id: string; type: string; voicevoxPreset?: Track["voicevoxPreset"] },
   tracksOrPrimaryId?: Track[] | string | null,
   mainVideoTrackId?: string | null,
 ): boolean {
+  if (track.voicevoxPreset) return false;
   let primaryId: string | null = null;
   if (typeof tracksOrPrimaryId === "string") {
     primaryId = tracksOrPrimaryId;

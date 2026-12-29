@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { ProgramPlaybackContext } from "../ProgramPlaybackContext";
 import { PlaybackClock } from "../PlaybackClock";
 import { formatTimecode } from "@/hooks/usePlaybackClock";
 
@@ -12,6 +13,26 @@ describe("PlaybackClock — Deep Edge Cases & Frame Rate Precision", () => {
 
   // ─── 1. BOUNDARY SEEKING & CLAMPING ──────────────────────────────────────
   describe("Out-of-Bounds Seek Clamping", () => {
+    it("parks the program cursor beyond media without extending playback or accepting stale audio polls", () => {
+      const program = new ProgramPlaybackContext(clock);
+      try {
+        program.seek(125);
+        expect(program.getTime()).toBe(125);
+        expect(program.getDuration()).toBe(100);
+        clock.completeSeek();
+        clock.setNativeClockPosition(100);
+        expect(program.getTime()).toBe(125);
+        program.seek(12);
+        expect(program.getTime()).toBe(12);
+        program.seek(115);
+        program.play();
+        expect(program.getTime()).toBeCloseTo(0, 1);
+        program.pause();
+      } finally {
+        program.dispose();
+      }
+    });
+
     it("should clamp negative seek values strictly to 0.0", () => {
       clock.seek(-10.5);
       expect(clock.time).toBe(0.0);

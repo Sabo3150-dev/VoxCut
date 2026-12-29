@@ -33,7 +33,6 @@ import {
   XCircle,
   Download,
   CheckCircle2,
-  Cloud,
   History,
 } from "lucide-react";
 import { Modal } from "../primitives/Modal";
@@ -187,9 +186,6 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   >([]);
   const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean | null>(null);
   const [ffmpegVersion, setFfmpegVersion] = useState<string>("");
-  const [mobileExportMode, setMobileExportMode] = useState<"cloud" | "clypra">(
-    "cloud",
-  );
 
   // Project Rename State
   const [isEditingName, setIsEditingName] = useState(false);
@@ -447,86 +443,6 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       console.error("[ExportDialog] Failed to export project file:", err);
     }
   }, [project, tracks, clips, transitions, mediaAssets, onClose]);
-
-  // ─── Mobile Cloud Export Handler ────────────────────────────────────
-  const handleCloudExport = useCallback(async () => {
-    if (!project) return;
-    setPhase("exporting");
-    setError(null);
-    setResult(null);
-    setProgress(null);
-
-    try {
-      const { renderViaCloud } = await import("@/lib/export/cloudExport");
-      const videoBlob = await renderViaCloud(
-        project,
-        {
-          clips,
-          tracks,
-          transitions,
-          mediaAssets,
-          duration: sequenceDuration,
-        },
-        (progressInfo) => {
-          setProgress({
-            progress: progressInfo.progress,
-            status: progressInfo.status,
-          });
-        },
-      );
-
-      // Save and share on mobile
-      const filename = `${project.name || "video-cloud"}-${Date.now()}.mp4`;
-      const sharedPath = await platform.saveAndShareVideo(videoBlob, filename);
-
-      const cloudResult = {
-        outputPath: sharedPath,
-        totalFrames: Math.round(sequenceDuration * (project?.frameRate ?? 30)),
-        totalTimeMs: 0,
-        avgTimePerFrameMs: 0,
-        cancelled: false,
-      };
-      setPhase("complete");
-      setResult(cloudResult);
-      recordCompletedExport(cloudResult);
-    } catch (err: any) {
-      console.error("[ExportDialog] Cloud render failed:", err);
-      setError(err?.message || "Cloud rendering failed.");
-      setPhase("error");
-    }
-  }, [
-    project,
-    clips,
-    tracks,
-    transitions,
-    mediaAssets,
-    sequenceDuration,
-    recordCompletedExport,
-  ]);
-
-  // ─── Mobile capabilities check ─────────────────────────────────────
-  useEffect(() => {
-    if (!isOpen) return;
-
-    if (platform.isCapacitor()) {
-      const checkMobileCapabilities = async () => {
-        try {
-          const { isCloudRenderAvailable } =
-            await import("@/lib/export/cloudExport");
-          const cloudAvailable = await isCloudRenderAvailable();
-          if (cloudAvailable) {
-            setMobileExportMode("cloud");
-          } else {
-            setMobileExportMode("clypra");
-          }
-        } catch (err) {
-          console.error("[ExportDialog] Capability check failed:", err);
-          setMobileExportMode("clypra");
-        }
-      };
-      checkMobileCapabilities();
-    }
-  }, [isOpen]);
 
   // ─── Export handler ────────────────────────────────────────────────
   const handleExport = useCallback(
@@ -985,23 +901,6 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     <h3 className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-2.5">
                       Mobile Export
                     </h3>
-                    {mobileExportMode === "cloud" && (
-                      <div className="rounded-lg border border-accent/20 bg-accent/2 p-4 flex gap-3 items-start">
-                        <Cloud className="w-5 h-5 text-accent shrink-0 mt-0.5" />
-                        <div>
-                          <h4 className="text-xs font-semibold text-text-primary mb-1">
-                            Cloud Rendering Fallback
-                          </h4>
-                          <p className="text-[11px] text-text-muted leading-relaxed">
-                            On-device hardware encoding is unsupported or
-                            disabled. We will render your project securely on
-                            our Cloud Render Worker service and download the
-                            finished MP4 video.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                    {mobileExportMode === "clypra" && (
                       <div className="rounded-lg border border-amber-500/20 bg-amber-500/2 p-4 flex gap-3 items-start">
                         <Download className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                         <div>
@@ -1009,14 +908,12 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                             Project File Export Fallback
                           </h4>
                           <p className="text-[11px] text-text-muted leading-relaxed">
-                            On-device encoding and Cloud Rendering are currently
-                            unavailable. You can export the project metadata
-                            file (.clypra) and open it on Clypra Desktop to
+                            On-device video encoding is currently unavailable. You can export the project metadata
+                            file (.clypra) and open it on VoxCut Desktop to
                             render it at full quality.
                           </p>
                         </div>
                       </div>
-                    )}
                   </section>
                 ) : (
                   <section>
@@ -1120,11 +1017,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                 {platform.isCapacitor() ? (
                   <Button
                     variant="default"
-                    onClick={
-                      mobileExportMode === "cloud"
-                        ? handleCloudExport
-                        : handleExportProjectFile
-                    }
+                    onClick={handleExportProjectFile}
                     disabled={sequenceDuration <= 0}
                     className="min-w-[150px] cursor-pointer"
                     style={{
@@ -1134,9 +1027,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                           : undefined,
                     }}
                   >
-                    {mobileExportMode === "cloud"
-                      ? "Cloud Render Video"
-                      : "Export Project File"}
+                    {t("export.projectFile")}
                   </Button>
                 ) : (
                   <Button

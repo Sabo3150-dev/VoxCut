@@ -231,6 +231,8 @@ export type TrackType =
 export type TrackHeightPreset = "small" | "medium" | "large";
 
 export interface Track {
+  /** A dialogue lane uses the audio mixer and keeps its voice settings when empty. */
+  voicevoxPreset?: Omit<import("@/features/voicevox/voicevox").VoicevoxSpeech, "text">;
   id: string;
   type: TrackType;
   name: string;
@@ -335,6 +337,8 @@ export interface MediaAsset {
   stickerRef?: StickerRef;
   streams?: MediaStreamInfo[];
   derivedFrom?: DerivedMediaProvenance;
+  /** VOICEVOX provenance, retained when the generated media is placed again. */
+  voicevox?: import("@/features/voicevox/voicevox").VoicevoxSpeech;
   /** Whether the media asset file was detected as missing/offline on disk */
   isMissing?: boolean;
 }
@@ -571,6 +575,8 @@ export interface Clip {
   /** Cinematic GPU shutter motion blur configuration */
   motionBlur?: ClipMotionBlurConfig;
   audioPath?: string;
+  /** Editable VOICEVOX synthesis parameters for generated audio. */
+  voicevox?: import("@/features/voicevox/voicevox").VoicevoxSpeech;
   /** Source clip identity for generated detach-audio clips. */
   detachedFromClipId?: string;
   /** Nested children for a persisted compound/group clip. Child times are relative to the parent. */

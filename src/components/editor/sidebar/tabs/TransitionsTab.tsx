@@ -17,24 +17,23 @@ import {
 import { TransitionsApi } from "@/features/transitions/api/transitionsApi";
 import type { TransitionAsset } from "@/features/transitions/types";
 import { getPlaybackClock } from "@/hooks/usePlaybackClock";
+import { useI18n } from "@/i18n/I18nProvider";
 
-// Hardcoded transition categories for instant UI rendering
-// Matches GPU transition categories from Transition Lab Console
+// Categories of the transition presets bundled with the engine.
 const TRANSITION_CATEGORIES = [
-  { id: "geometric", label: "Geometric" },
-  { id: "optical-distortion", label: "Optical Distortion" },
-  { id: "temporal", label: "Temporal" },
-  { id: "particle-dissolve", label: "Particle Dissolve" },
-  { id: "light-based", label: "Light Based" },
-  { id: "depth-based", label: "Depth Based" },
-  { id: "physics-simulated", label: "Physics Simulated" },
+  { id: "fade", label: "transitions.categories.fade" },
+  { id: "dissolve", label: "transitions.categories.dissolve" },
+  { id: "slide", label: "transitions.categories.slide" },
+  { id: "wipe", label: "transitions.categories.wipe" },
+  { id: "creative", label: "transitions.categories.creative" },
 ] as const;
 
 type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number]["id"];
 
 export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
+  const { t } = useI18n();
   const [activeCategory, setActiveCategory] =
-    useState<TransitionCategory>("geometric");
+    useState<TransitionCategory>("fade");
   const [transitions, setTransitions] = useState<TransitionAsset[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +116,7 @@ export const TransitionsTab: React.FC<TabProps> = ({ onAddToTimeline }) => {
               onClick={() => setActiveCategory(category.id)}
               className={`px-2 py-1 rounded text-xs font-semibold transition-all cursor-pointer shrink-0 hover:bg-accent/10 hover:text-accent ${activeCategory === category.id ? "bg-accent/10 text-accent" : "text-text-muted"}`}
             >
-              {category.label}
+              {t(category.label)}
             </button>
           ))}
         </div>
@@ -257,7 +256,7 @@ const TransitionCard: React.FC<{
         )}
 
         {/* Static Thumbnail */}
-        {!imageError ? (
+        {!imageError && transition.thumbnail ? (
           <img
             src={transition.thumbnail}
             alt={transition.name}

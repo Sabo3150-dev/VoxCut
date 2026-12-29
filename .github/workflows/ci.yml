@@ -58,9 +58,6 @@ jobs:
       - name: Test native build artifact repair
         run: npm run test:native-build-repair
 
-      - name: Test release API key guard
-        run: npm run test:release-api-key
-
       - name: Strict Type Check (tsc --noEmit)
         run: npx tsc --noEmit
 

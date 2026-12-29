@@ -1,3 +1,4 @@
+import { fetchLocalCatalogMedia } from "@/lib/api/catalogMedia";
 /**
  * Audio Cache Manager
  * Handles downloading and caching audio files from the library API
@@ -174,7 +175,7 @@ class AudioCacheManager {
       const relativePath = `${CACHE_DIR}/${fileName}`;
 
       // Download file with progress tracking (no auth needed for public R2)
-      const response = await fetch(item.audioUrl);
+      const response = await fetchLocalCatalogMedia(item.audioUrl);
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);

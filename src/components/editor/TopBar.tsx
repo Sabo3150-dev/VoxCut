@@ -15,7 +15,6 @@ import {
   PanelRight,
   ChevronDown,
   Video as VideoIcon,
-  User,
   Keyboard,
 } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -50,7 +49,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const closeProject = useProjectStore((s) => s.closeProject);
   const toggleSettingsModal = useUIStore((s) => s.toggleSettingsModal);
   const toggleTransferModal = useUIStore((s) => s.toggleTransferModal);
-  const toggleAccountModal = useUIStore((s) => s.toggleAccountModal);
   const toggleShortcutsModal = useUIStore((s) => s.toggleShortcutsModal);
   const registerOverlay = useUIStore((s) => s.registerOverlay);
   const unregisterOverlay = useUIStore((s) => s.unregisterOverlay);
@@ -70,7 +68,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   } | null>(null);
   const showSettingsModal = useUIStore((s) => s.showSettingsModal);
   const showTransferModal = useUIStore((s) => s.showTransferModal);
-  const showAccountModal = useUIStore((s) => s.showAccountModal);
   const exportButtonGroupRef = useRef<HTMLDivElement>(null);
   const exportMenuPanelRef = useRef<HTMLDivElement>(null);
 
@@ -127,8 +124,7 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
   const hasOpenTopBarOverlay = Boolean(
     hasLocalTopBarOverlay ||
     showSettingsModal ||
-    showTransferModal ||
-    showAccountModal,
+    showTransferModal,
   );
 
   useEffect(() => {
@@ -261,23 +257,6 @@ const TopBarComponent: React.FC<TopBarProps> = ({ onRequestClose }) => {
           <div className="w-px h-3.5 bg-border-default/60 mx-0.5" />
 
           <LayoutPresetMenu />
-
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={toggleAccountModal}
-            title={t("account.modal.title")}
-            aria-label={t("account.modal.title")}
-            className="text-text-muted hover:text-text-primary hover:bg-surface-hover"
-            style={
-              {
-                WebkitAppRegion: "no-drag",
-                cursor: "pointer",
-              } as React.CSSProperties
-            }
-          >
-            <User className="w-3.5 h-3.5" />
-          </Button>
 
           <Button
             variant="ghost"

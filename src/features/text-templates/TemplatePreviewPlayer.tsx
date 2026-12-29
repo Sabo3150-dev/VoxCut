@@ -3,7 +3,7 @@ import React, {
   forwardRef, useState, useMemo
 } from 'react';
 import { renderTextTemplateToCanvas, resolveTextTemplateArtifact } from '@clypra-studio/engine';
-import { getApiBaseUrl } from '@/lib/api';
+import { resolveCatalogMediaUrl } from '@/lib/api/catalogMedia';
 import { getFontLoader } from '@/core/fonts/FontLoader';
 import { resolveCanonicalFamily } from '@/core/fonts/fontRegistry';
 import { checkTemplateRendererCompatibility } from './templateCompatibility';
@@ -559,15 +559,13 @@ function computeTemplateContentBounds(
       );
     }
 
-  const previewUrl =
-      template.preview ||
-      `${getApiBaseUrl()}/media/text-templates/${template.category}/${template.id}.webm`;
+  const previewUrl = resolveCatalogMediaUrl(template.preview) as string;
 
     return (
       <div className={className} style={{ position: 'relative', width, height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <video
           ref={videoRef}
-          src={previewUrl}
+          src={previewUrl || undefined}
           loop={loop}
           muted
           playsInline

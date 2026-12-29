@@ -16,8 +16,6 @@ import {
   snapToFrameBoundary,
   getFrameIndexAtTime,
 } from "@/lib/utils/frameTime";
-import { clampAndSnapProgramTime } from "@/lib/timeline/programTimelineBridge";
-import { findKeyframeSnap } from "@/lib/timeline/snapTargets";
 import {
   collectPlayheadSnapTargets,
   evaluatePlayheadSnap,
@@ -43,6 +41,8 @@ interface PlayheadProps {
   pixelsPerSecond: number;
   duration: number;
   containerRef: RefObject<HTMLDivElement | null>;
+  rulerDragRef?: React.Ref<React.PointerEventHandler<HTMLDivElement>>;
+  onScrubStart?: () => void;
   rulerHeight?: number;
   startOffset?: number;
 }
@@ -90,18 +90,19 @@ export const Playhead: React.FC<PlayheadProps> = ({
   pixelsPerSecond,
   duration,
   containerRef,
+  rulerDragRef,
+  onScrubStart,
   rulerHeight = 24,
   startOffset = TIMELINE_CLIP_START_OFFSET_PX,
 }) => {
   const clockState = usePlaybackClock();
   const {
-    seek: transportSeek,
     beginScrub,
     updateScrub,
     endScrub,
   } = useTransportControls();
   const previewInteractionCoordinator = getPreviewInteractionCoordinator();
-  const { setScrollLeft } = useTimelineStore();
+  const setScrollLeft = useTimelineStore((state) => state.setScrollLeft);
   const projectFrameRate = useProjectStore((state) => state.project?.frameRate);
   const frameRate =
     projectFrameRate && projectFrameRate > 0 ? projectFrameRate : 30;
@@ -203,10 +204,10 @@ export const Playhead: React.FC<PlayheadProps> = ({
   }, [clockState.state, isDragging]);
 
   // ── Paused / scrub: keep DOM position in sync via React ─────────────────
-  // At 10fps this is perfectly acceptable; the user cannot perceive jitter
-  // when the playhead is stationary or being dragged (separate rAF loop below).
+  // Only the drag handler owns the needle while scrubbing. A delayed
+  // transport snapshot must never overwrite a newer pointer sample.
   useLayoutEffect(() => {
-    if (clockState.state === "playing" && !isDragging) return;
+    if (isDragging || clockState.state === "playing") return;
     const el = playheadRef.current;
     if (el) el.style.left = `${left}px`;
 
@@ -242,187 +243,123 @@ export const Playhead: React.FC<PlayheadProps> = ({
   const SCROLL_THROTTLE = 33; // ~30fps (acceptable for scroll UI sync)
   const SEEK_THROTTLE = 33; // ~30fps (halves IPC/decoder interrupts on low-end GPUs)
 
-  // ✅ Continuous loop: scroll FIRST, then derive playhead from pointer
-  useEffect(() => {
-    if (!isDragging) {
-      scrollVelocityRef.current = 0;
-      if (stationaryTimerRef.current) {
-        clearTimeout(stationaryTimerRef.current);
-        stationaryTimerRef.current = null;
+  const dragTimeRef = useRef(0);
+  const previousSeekTime = useRef(0);
+
+  // Pointer moves, auto-scroll, and release use exactly the same snap/paint path.
+  function paintDrag(playheadX: number) {
+    const pixelsPerSecond = pixelsPerSecondRef.current;
+    const rawTime = timelinePixelToTime(playheadX, pixelsPerSecond);
+
+    // Get frameRate from project store directly, not clock state
+    const frameRate = useProjectStore.getState().project?.frameRate ?? 30;
+    const timelineState = useTimelineStore.getState();
+    const snapEnabled = timelineState.snapEnabled;
+
+    const snapResult = evaluatePlayheadSnap({
+      candidateTime: rawTime,
+      pointerPx: playheadX,
+      currentSnappedTarget: currentSnappedTargetRef.current,
+      anchorPointerPx: anchorPointerPxRef.current,
+      snapTargets: cachedSnapTargetsRef.current,
+      pixelsPerSecond,
+      snapEnabled,
+      bypassModifier: bypassModifierRef.current,
+    });
+
+    let newTime: number;
+    if (snapResult.snapped && snapResult.activeTarget) {
+      currentSnappedTargetRef.current = snapResult.activeTarget;
+      anchorPointerPxRef.current = snapResult.anchorPointerPx;
+      newTime = Math.max(0, snapResult.time);
+
+      if (
+        lastSnapGuideTimeRef.current !== snapResult.time ||
+        lastSnapGuideTypeRef.current !== snapResult.guide?.type
+      ) {
+        lastSnapGuideTimeRef.current = snapResult.time;
+        lastSnapGuideTypeRef.current = snapResult.guide?.type ?? "clip-start";
+        timelineState.setSnapGuides(
+          snapResult.guide ? [snapResult.guide] : [],
+        );
       }
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
+    } else {
+      currentSnappedTargetRef.current = null;
+      anchorPointerPxRef.current = null;
+      if (lastSnapGuideTimeRef.current !== null) {
+        lastSnapGuideTimeRef.current = null;
+        lastSnapGuideTypeRef.current = null;
+        timelineState.clearSnapGuides();
       }
-      return;
+      newTime = snapToFrameBoundary(Math.max(0, rawTime), frameRate);
     }
 
+    // Let the cursor move continuously between frame boundaries. Only
+    // magnetic snapping takes ownership of the visual position.
+    const visualX = snapResult.snapped ? timelineTimeToPixel(newTime, pixelsPerSecond) : playheadX;
+    const el = playheadRef.current;
+    if (el) el.style.left = `${Math.max(TIMELINE_CLIP_START_OFFSET_PX, visualX)}px`;
+
+    const cellEl = frameCellRef.current;
+    if (cellEl && showFrameCellRef.current) {
+      const cellLayout = getPlayheadFrameCellLayout(
+        newTime,
+        pixelsPerSecond,
+        frameRate,
+        startOffsetRef.current,
+      );
+      cellEl.style.left = `${cellLayout.left}px`;
+      cellEl.style.width = `${cellLayout.width}px`;
+    }
+
+    dragTimeRef.current = newTime;
+    return newTime;
+  }
+
+  useLayoutEffect(() => {
+    if (!isDragging) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    container.setAttribute("data-playhead-dragging", "true");
+    const positionAtPointer = () => {
+      const x = container.clientWidth > 0
+        ? Math.max(TIMELINE_TRACK_LABEL_WIDTH_PX, Math.min(container.clientWidth, pointerXRef.current))
+        : pointerXRef.current;
+      return paintDrag(container.scrollLeft + x + dragOffsetRef.current);
+    };
+
+    // Decoder requests are coalesced independently of visual updates.
     const tick = () => {
-      const container = containerRef.current;
-      if (!container) {
-        rafRef.current = requestAnimationFrame(tick);
-        return;
-      }
-
+      if (pointerIdRef.current === null) return;
       const now = performance.now();
-
-      // ✅ 1. Update scroll FIRST (direct DOM manipulation, throttled state update)
       const velocity = scrollVelocityRef.current;
       if (velocity !== 0) {
-        const viewportWidth = container.clientWidth;
-        const maxScrollLeft = Math.max(
-          0,
-          container.scrollWidth - viewportWidth,
-        );
-        const newScrollLeft = Math.max(
-          0,
-          Math.min(container.scrollLeft + velocity, maxScrollLeft),
-        );
-
-        // Direct DOM update (always immediate)
-        container.scrollLeft = newScrollLeft;
-
-        // Throttled state update (reduce React re-renders)
+        const limit = Math.max(0, container.scrollWidth - container.clientWidth);
+        container.scrollLeft = Math.max(0, Math.min(container.scrollLeft + velocity, limit));
         if (now - lastScrollUpdateRef.current >= SCROLL_THROTTLE) {
-          setScrollLeft(newScrollLeft);
+          setScrollLeft(container.scrollLeft);
           lastScrollUpdateRef.current = now;
         }
+        positionAtPointer();
       }
-
-      // ✅ 2. THEN derive playhead from pointer
-      // playheadX - scrollX === pointerX (+ offset)
-      const scrollX = container.scrollLeft;
-      const playheadX = scrollX + pointerXRef.current + dragOffsetRef.current;
-
-      // Convert to time and evaluate magnetic snapping across all timeline features
-      const rawTime = timelinePixelToTime(playheadX, pixelsPerSecond);
-
-      // Get frameRate from project store directly, not clock state
-      const frameRate = useProjectStore.getState().project?.frameRate ?? 30;
-      const timelineState = useTimelineStore.getState();
-      const snapEnabled = timelineState.snapEnabled;
-
-      const snapResult = evaluatePlayheadSnap({
-        candidateTime: rawTime,
-        pointerPx: playheadX,
-        currentSnappedTarget: currentSnappedTargetRef.current,
-        anchorPointerPx: anchorPointerPxRef.current,
-        snapTargets: cachedSnapTargetsRef.current,
-        pixelsPerSecond,
-        snapEnabled,
-        bypassModifier: bypassModifierRef.current,
-      });
-
-      let newTime: number;
-      if (snapResult.snapped && snapResult.activeTarget) {
-        currentSnappedTargetRef.current = snapResult.activeTarget;
-        anchorPointerPxRef.current = snapResult.anchorPointerPx;
-        newTime = Math.max(0, Math.min(snapResult.time, duration));
-
-        if (
-          lastSnapGuideTimeRef.current !== snapResult.time ||
-          lastSnapGuideTypeRef.current !== snapResult.guide?.type
-        ) {
-          lastSnapGuideTimeRef.current = snapResult.time;
-          lastSnapGuideTypeRef.current = snapResult.guide?.type ?? "clip-start";
-          timelineState.setSnapGuides(
-            snapResult.guide ? [snapResult.guide] : [],
-          );
-        }
-      } else {
-        currentSnappedTargetRef.current = null;
-        anchorPointerPxRef.current = null;
-        if (lastSnapGuideTimeRef.current !== null) {
-          lastSnapGuideTimeRef.current = null;
-          lastSnapGuideTypeRef.current = null;
-          timelineState.clearSnapGuides();
-        }
-        // Only snap if frames are visually distinguishable (> 3px apart)
-        // Prevents "sticky" playhead at extreme zoom-out levels
-        const pixelsPerFrame = pixelsPerSecond / frameRate;
-        const snappedTime =
-          pixelsPerFrame > 3
-            ? snapToFrameBoundary(rawTime, frameRate)
-            : rawTime;
-        newTime = clampAndSnapProgramTime(snappedTime, duration, frameRate);
-      }
-
-      // Direct DOM update for 60fps responsive visual needle tracking while dragging
-      const el = playheadRef.current;
-      if (el) {
-        const visualPos = Math.max(
-          0,
-          timelineTimeToPixel(newTime, pixelsPerSecond),
-        );
-        el.style.left = `${visualPos}px`;
-      }
-
-      const cellEl = frameCellRef.current;
-      if (cellEl && showFrameCellRef.current) {
-        const cellLayout = getPlayheadFrameCellLayout(
-          newTime,
-          pixelsPerSecond,
-          frameRate,
-          startOffsetRef.current,
-        );
-        cellEl.style.left = `${cellLayout.left}px`;
-        cellEl.style.width = `${cellLayout.width}px`;
-      }
-
-      // Throttled scrub calls (reduce clock update frequency)
-      if (now - lastSeekUpdateRef.current >= SEEK_THROTTLE) {
-        updateScrub(newTime, pointerVelocityRef.current);
+      const time = dragTimeRef.current;
+      if (time !== previousSeekTime.current && now - lastSeekUpdateRef.current >= SEEK_THROTTLE) {
+        previousSeekTime.current = time;
         lastSeekUpdateRef.current = now;
-
-        if (stationaryTimerRef.current) {
-          clearTimeout(stationaryTimerRef.current);
-        }
+        updateScrub(time, pointerVelocityRef.current);
+        if (stationaryTimerRef.current) clearTimeout(stationaryTimerRef.current);
         stationaryTimerRef.current = setTimeout(() => {
-          updateScrub(newTime, 0);
+          if (pointerIdRef.current !== null && dragTimeRef.current === time) updateScrub(time, 0);
         }, 150);
       }
-
       rafRef.current = requestAnimationFrame(tick);
     };
 
-    rafRef.current = requestAnimationFrame(tick);
-
-    return () => {
-      if (lastSnapGuideTimeRef.current !== null) {
-        lastSnapGuideTimeRef.current = null;
-        useTimelineStore.getState().clearSnapGuides();
-      }
-      if (stationaryTimerRef.current) {
-        clearTimeout(stationaryTimerRef.current);
-        stationaryTimerRef.current = null;
-      }
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [
-    isDragging,
-    containerRef,
-    setScrollLeft,
-    pixelsPerSecond,
-    duration,
-    transportSeek,
-  ]);
-
-  // ✅ Global pointer tracking - only updates pointer position and velocity
-  useEffect(() => {
-    if (!isDragging) return;
-
     const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerId !== pointerIdRef.current) return;
       e.preventDefault();
-
-      const container = containerRef.current;
-      if (!container) return;
-
-      // ✅ Store pointer position in viewport space & update modifier bypass state
-      const viewportRect = container.getBoundingClientRect();
-      pointerXRef.current = e.clientX - viewportRect.left;
+      pointerXRef.current = e.clientX - container.getBoundingClientRect().left;
       bypassModifierRef.current = e.metaKey || e.ctrlKey;
       const now = performance.now();
       const previous = lastPointerSampleRef.current;
@@ -433,211 +370,115 @@ export const Playhead: React.FC<PlayheadProps> = ({
       }
       lastPointerSampleRef.current = { x: pointerXRef.current, timeMs: now };
 
-      // ✅ Calculate auto-scroll velocity based on pointer position
+      positionAtPointer();
       const viewportWidth = container.clientWidth;
+      if (viewportWidth <= 0) return;
       const scrollLeft = container.scrollLeft;
-      const maxScrollLeft = Math.max(0, container.scrollWidth - viewportWidth);
 
       const EDGE_THRESHOLD = 80; // px from edge where auto-scroll starts
       const VELOCITY_MULTIPLIER = 0.3; // Acceleration factor
-      const hasClips = useTimelineStore.getState().clips.length > 0;
-      const leftBoundary = hasClips ? TIMELINE_TRACK_LABEL_WIDTH_PX : 0;
+      const leftBoundary = TIMELINE_TRACK_LABEL_WIDTH_PX;
       const leftThreshold = leftBoundary + EDGE_THRESHOLD;
 
       // Calculate velocity even when pointer is OUTSIDE viewport bounds
       if (
-        pointerXRef.current > viewportWidth - EDGE_THRESHOLD &&
-        scrollLeft < maxScrollLeft
+        pointerXRef.current > viewportWidth - EDGE_THRESHOLD
       ) {
         // Near or beyond right edge → scroll right
         const distance = pointerXRef.current - (viewportWidth - EDGE_THRESHOLD);
-        scrollVelocityRef.current = distance * VELOCITY_MULTIPLIER;
+        scrollVelocityRef.current = Math.min(40, distance * VELOCITY_MULTIPLIER);
       } else if (pointerXRef.current < leftThreshold && scrollLeft > 0) {
         // Near or beyond left edge of clips lane → scroll left
         const distance = leftThreshold - pointerXRef.current;
-        scrollVelocityRef.current = -distance * VELOCITY_MULTIPLIER;
+        scrollVelocityRef.current = -Math.min(40, distance * VELOCITY_MULTIPLIER);
       } else {
         // In safe zone → no scroll
         scrollVelocityRef.current = 0;
       }
     };
 
-    const handlePointerUp = (e: PointerEvent) => {
-      if (
-        pointerIdRef.current !== null &&
-        e.pointerId === pointerIdRef.current
-      ) {
-        if (stationaryTimerRef.current) {
-          clearTimeout(stationaryTimerRef.current);
-          stationaryTimerRef.current = null;
-        }
-        // The scrub stream may have been rendered at reduced quality. Re-issue
-        // the final exact target via endScrub so the released playhead always settles on a
-        // full-quality frame and finishes the scrub span.
-        endScrub(getPlaybackClock().time);
-        if (scrubInteractionRef.current) {
-          previewInteractionCoordinator.commit(
-            scrubInteractionRef.current,
-            false,
-          );
-          scrubInteractionRef.current = null;
-        }
-        currentSnappedTargetRef.current = null;
-        anchorPointerPxRef.current = null;
-        cachedSnapTargetsRef.current = [];
-        bypassModifierRef.current = false;
-        if (lastSnapGuideTimeRef.current !== null) {
-          lastSnapGuideTimeRef.current = null;
-          lastSnapGuideTypeRef.current = null;
-          useTimelineStore.getState().clearSnapGuides();
-        }
-        setIsDragging(false);
-        scrollVelocityRef.current = 0;
-        pointerIdRef.current = null;
-        clearDragCursorLock();
-
-        // Release pointer capture if it was set
-        if (playheadRef.current) {
-          try {
-            playheadRef.current.releasePointerCapture(e.pointerId);
-          } catch (err) {
-            // Ignore if capture wasn't set
-          }
-        }
+    const finish = (commit: boolean, event?: PointerEvent) => {
+      const id = pointerIdRef.current;
+      if (id === null || (event && event.pointerId !== id)) return;
+      if (commit && event && Number.isFinite(event.clientX)) {
+        pointerXRef.current = event.clientX - container.getBoundingClientRect().left;
+        bypassModifierRef.current = event.metaKey || event.ctrlKey;
+        positionAtPointer();
       }
-    };
-
-    const handleWindowBlur = () => {
-      if (stationaryTimerRef.current) {
-        clearTimeout(stationaryTimerRef.current);
-        stationaryTimerRef.current = null;
-      }
-      // Stop drag if window loses focus
-      endScrub(getPlaybackClock().time);
-      setIsDragging(false);
-      scrollVelocityRef.current = 0;
       pointerIdRef.current = null;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+      if (stationaryTimerRef.current) clearTimeout(stationaryTimerRef.current);
+      stationaryTimerRef.current = null;
+      scrollVelocityRef.current = 0;
       pointerVelocityRef.current = 0;
       lastPointerSampleRef.current = null;
+      currentSnappedTargetRef.current = null;
+      anchorPointerPxRef.current = null;
+      cachedSnapTargetsRef.current = [];
+      lastSnapGuideTimeRef.current = null;
+      lastSnapGuideTypeRef.current = null;
+      useTimelineStore.getState().clearSnapGuides();
       clearDragCursorLock();
-      if (scrubInteractionRef.current) {
-        previewInteractionCoordinator.cancel(scrubInteractionRef.current);
-        scrubInteractionRef.current = null;
+      // The clock may still be showing an older, throttled preview frame.
+      const token = scrubInteractionRef.current;
+      scrubInteractionRef.current = null;
+      if (token) {
+        if (commit) previewInteractionCoordinator.commit(token, false);
+        else previewInteractionCoordinator.cancel(token);
       }
-    };
-
-    const handlePointerCancel = (e: PointerEvent) => {
-      if (pointerIdRef.current !== null && e.pointerId !== pointerIdRef.current)
-        return;
-      if (stationaryTimerRef.current) {
-        clearTimeout(stationaryTimerRef.current);
-        stationaryTimerRef.current = null;
-      }
-      endScrub(getPlaybackClock().time);
+      endScrub(dragTimeRef.current);
+      container.removeAttribute("data-playhead-dragging");
       setIsDragging(false);
-      scrollVelocityRef.current = 0;
-      pointerIdRef.current = null;
-      pointerVelocityRef.current = 0;
-      lastPointerSampleRef.current = null;
-      clearDragCursorLock();
-      if (scrubInteractionRef.current) {
-        previewInteractionCoordinator.cancel(scrubInteractionRef.current);
-        scrubInteractionRef.current = null;
-      }
     };
+    const up = (e: PointerEvent) => finish(true, e);
+    const cancel = (e: PointerEvent) => finish(false, e);
+    const blur = () => finish(false);
+    const visibility = () => { if (document.hidden) blur(); };
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        endScrub(getPlaybackClock().time);
-        currentSnappedTargetRef.current = null;
-        anchorPointerPxRef.current = null;
-        cachedSnapTargetsRef.current = [];
-        bypassModifierRef.current = false;
-        if (lastSnapGuideTimeRef.current !== null) {
-          lastSnapGuideTimeRef.current = null;
-          lastSnapGuideTypeRef.current = null;
-          useTimelineStore.getState().clearSnapGuides();
-        }
-        setIsDragging(false);
-        scrollVelocityRef.current = 0;
-        pointerIdRef.current = null;
-        pointerVelocityRef.current = 0;
-        lastPointerSampleRef.current = null;
-        clearDragCursorLock();
-      }
-    };
-
-    // Prevent text selection during drag
     document.body.style.userSelect = "none";
     document.body.classList.add("cursor-lock-col");
-
-    // ✅ Use GLOBAL pointer events (not element-bound)
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp);
-    window.addEventListener("pointercancel", handlePointerCancel);
-    window.addEventListener("blur", handleWindowBlur);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    rafRef.current = requestAnimationFrame(tick);
+    window.addEventListener("pointermove", handlePointerMove, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", cancel, true);
+    window.addEventListener("lostpointercapture", cancel, true);
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      window.removeEventListener("pointercancel", handlePointerCancel);
-      window.removeEventListener("blur", handleWindowBlur);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      clearDragCursorLock();
-      if (stationaryTimerRef.current) {
-        clearTimeout(stationaryTimerRef.current);
-        stationaryTimerRef.current = null;
-      }
-      if (scrubInteractionRef.current) {
-        previewInteractionCoordinator.cancel(scrubInteractionRef.current);
-        scrubInteractionRef.current = null;
-      }
-      scrollVelocityRef.current = 0;
+      window.removeEventListener("pointermove", handlePointerMove, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("lostpointercapture", cancel, true);
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", visibility);
+      finish(false);
     };
-  }, [isDragging, containerRef, transportSeek, previewInteractionCoordinator]);
+  }, [isDragging, containerRef, setScrollLeft, previewInteractionCoordinator, updateScrub, endScrub]);
 
-  const handlePointerDown = (e: React.PointerEvent) => {
+  const handlePointerDown = (e: React.PointerEvent, fromRuler = false) => {
+    const container = containerRef.current;
+    if (!container || pointerIdRef.current !== null || (e.button > 0 && e.pointerType !== "touch")) return;
     e.preventDefault();
     e.stopPropagation();
-
-    const container = containerRef.current;
-    const parent = playheadRef.current?.parentElement;
-    if (!container || !parent) return;
-
-    scrubInteractionRef.current = previewInteractionCoordinator.begin("scrub");
-
-    // ✅ Capture pointer to receive events even outside element
-    if (playheadRef.current) {
-      try {
-        playheadRef.current.setPointerCapture(e.pointerId);
-        pointerIdRef.current = e.pointerId;
-      } catch (err) {
-        // Fallback to global events if capture fails
-        pointerIdRef.current = e.pointerId;
-      }
+    onScrubStart?.();
+    pointerIdRef.current = e.pointerId;
+    try {
+      const target = fromRuler ? (e.target as Element).closest("[data-timeline-ruler]") : null;
+      (target ?? e.currentTarget).setPointerCapture(e.pointerId);
+    } catch {
+      // Window listeners also cover WebViews without pointer capture.
     }
-
-    // ✅ Calculate drag offset to prevent snapping
-    const viewportRect = container.getBoundingClientRect();
-    const pointerX = e.clientX - viewportRect.left;
-    const scrollX = container.scrollLeft;
-    const currentPlayheadX = timelineTimeToPixel(currentTime, pixelsPerSecond);
-
-    // Store offset: where playhead is relative to where pointer thinks it should be
-    dragOffsetRef.current = currentPlayheadX - (scrollX + pointerX);
+    const pointerX = e.clientX - container.getBoundingClientRect().left;
+    const origin = pointerX + container.scrollLeft;
+    const playheadX = fromRuler
+      ? origin - TIMELINE_TRACK_LABEL_WIDTH_PX
+      : timelineTimeToPixel(getPlaybackClock().time, pixelsPerSecond);
+    dragOffsetRef.current = playheadX - origin;
     pointerXRef.current = pointerX;
     lastPointerSampleRef.current = { x: pointerX, timeMs: performance.now() };
     pointerVelocityRef.current = 0;
-
-    // Seek to clicked position (with offset)
-    const playheadX = scrollX + pointerX + dragOffsetRef.current;
-    const rawTime = timelinePixelToTime(playheadX, pixelsPerSecond);
-
-    const frameRate = useProjectStore.getState().project?.frameRate ?? 30;
     const timelineState = useTimelineStore.getState();
-    const snapEnabled = timelineState.snapEnabled;
-
     bypassModifierRef.current = e.metaKey || e.ctrlKey;
     cachedSnapTargetsRef.current = collectPlayheadSnapTargets({
       clips: timelineState.clips,
@@ -651,53 +492,15 @@ export const Playhead: React.FC<PlayheadProps> = ({
     currentSnappedTargetRef.current = null;
     anchorPointerPxRef.current = null;
 
-    const snapResult = evaluatePlayheadSnap({
-      candidateTime: rawTime,
-      pointerPx: playheadX,
-      currentSnappedTarget: null,
-      anchorPointerPx: null,
-      snapTargets: cachedSnapTargetsRef.current,
-      pixelsPerSecond,
-      snapEnabled,
-      bypassModifier: bypassModifierRef.current,
-    });
-
-    let newTime: number;
-    if (snapResult.snapped && snapResult.activeTarget) {
-      currentSnappedTargetRef.current = snapResult.activeTarget;
-      anchorPointerPxRef.current = snapResult.anchorPointerPx;
-      newTime = Math.max(0, Math.min(snapResult.time, duration));
-      lastSnapGuideTimeRef.current = snapResult.time;
-      lastSnapGuideTypeRef.current = snapResult.guide?.type ?? "clip-start";
-      timelineState.setSnapGuides(snapResult.guide ? [snapResult.guide] : []);
-    } else {
-      currentSnappedTargetRef.current = null;
-      anchorPointerPxRef.current = null;
-      lastSnapGuideTimeRef.current = null;
-      lastSnapGuideTypeRef.current = null;
-      timelineState.clearSnapGuides();
-      // Only snap if frames are visually distinguishable (> 3px apart)
-      const pixelsPerFrame = pixelsPerSecond / frameRate;
-      const snappedTime =
-        pixelsPerFrame > 3 ? snapToFrameBoundary(rawTime, frameRate) : rawTime;
-      newTime = clampAndSnapProgramTime(snappedTime, duration, frameRate);
-    }
-    beginScrub(newTime, "playhead");
-
+    const time = paintDrag(playheadX);
+    previousSeekTime.current = time;
+    lastSeekUpdateRef.current = -Infinity;
+    beginScrub(time, "playhead");
+    scrubInteractionRef.current = previewInteractionCoordinator.begin("scrub");
     setIsDragging(true);
-
-    const cellEl = frameCellRef.current;
-    if (cellEl && showFrameCellRef.current) {
-      const cellLayout = getPlayheadFrameCellLayout(
-        newTime,
-        pixelsPerSecond,
-        frameRate,
-        startOffsetRef.current,
-      );
-      cellEl.style.left = `${cellLayout.left}px`;
-      cellEl.style.width = `${cellLayout.width}px`;
-    }
   };
+
+  React.useImperativeHandle(rulerDragRef, () => (event) => handlePointerDown(event, true));
 
   return (
     <>
@@ -736,23 +539,6 @@ export const Playhead: React.FC<PlayheadProps> = ({
           width: "8px",
           marginLeft: "-4px",
           touchAction: "none",
-        }}
-        onLostPointerCapture={() => {
-          currentSnappedTargetRef.current = null;
-          anchorPointerPxRef.current = null;
-          cachedSnapTargetsRef.current = [];
-          bypassModifierRef.current = false;
-          if (lastSnapGuideTimeRef.current !== null) {
-            lastSnapGuideTimeRef.current = null;
-            lastSnapGuideTypeRef.current = null;
-            useTimelineStore.getState().clearSnapGuides();
-          }
-          setIsDragging(false);
-          scrollVelocityRef.current = 0;
-          pointerIdRef.current = null;
-          pointerVelocityRef.current = 0;
-          lastPointerSampleRef.current = null;
-          clearDragCursorLock();
         }}
         onClick={(e) => e.stopPropagation()}
       >

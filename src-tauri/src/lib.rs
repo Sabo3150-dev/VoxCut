@@ -205,13 +205,13 @@ fn set_menu_language(app: tauri::AppHandle, language: String) -> Result<(), Stri
     #[cfg(desktop)]
     if let Some(menu) = app.menu() {
         let labels: [&str; 6] = match language.as_str() {
-            "zh-TW" => ["Clypra", "檔案", "編輯", "顯示方式", "視窗", "輔助說明"],
-            "zh-CN" => ["Clypra", "文件", "编辑", "显示", "窗口", "帮助"],
-            "ru" => ["Clypra", "Файл", "Правка", "Вид", "Окно", "Справка"],
-            "es" => ["Clypra", "Archivo", "Edición", "Ver", "Ventana", "Ayuda"],
-            "ja" => ["Clypra", "ファイル", "編集", "表示", "ウィンドウ", "ヘルプ"],
+            "zh-TW" => ["VoxCut", "檔案", "編輯", "顯示方式", "視窗", "輔助說明"],
+            "zh-CN" => ["VoxCut", "文件", "编辑", "显示", "窗口", "帮助"],
+            "ru" => ["VoxCut", "Файл", "Правка", "Вид", "Окно", "Справка"],
+            "es" => ["VoxCut", "Archivo", "Edición", "Ver", "Ventana", "Ayuda"],
+            "ja" => ["VoxCut", "ファイル", "編集", "表示", "ウィンドウ", "ヘルプ"],
             "de" => [
-                "Clypra",
+                "VoxCut",
                 "Datei",
                 "Bearbeiten",
                 "Ansicht",
@@ -219,15 +219,15 @@ fn set_menu_language(app: tauri::AppHandle, language: String) -> Result<(), Stri
                 "Hilfe",
             ],
             "fr" => [
-                "Clypra",
+                "VoxCut",
                 "Fichier",
                 "Édition",
                 "Affichage",
                 "Fenêtre",
                 "Aide",
             ],
-            "ko" => ["Clypra", "파일", "편집", "보기", "윈도우", "도움말"],
-            _ => ["Clypra", "File", "Edit", "View", "Window", "Help"],
+            "ko" => ["VoxCut", "파일", "편집", "보기", "윈도우", "도움말"],
+            _ => ["VoxCut", "File", "Edit", "View", "Window", "Help"],
         };
 
         for (item, label) in menu
@@ -311,10 +311,6 @@ pub fn run() {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        let t_plugin_updater = std::time::Instant::now();
-        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-        crate::cold_start::record_span("c0_plugin_updater", t_plugin_updater, 0, false);
-
         let t_plugin_process = std::time::Instant::now();
         builder = builder.plugin(tauri_plugin_process::init());
         crate::cold_start::record_span("c0_plugin_process", t_plugin_process, 0, false);
@@ -324,6 +320,7 @@ pub fn run() {
         .setup(|app| {
             let setup_start = std::time::Instant::now();
             diagnostics::initialize(app.handle());
+            app.manage(EditorBridge::default());
             crate::commands::native_preview::initialize_zero_copy_guard();
             #[cfg(feature = "perf-driver")]
             {
@@ -381,7 +378,7 @@ pub fn run() {
                     .accelerator("CmdOrCtrl+Shift+Z")
                     .build(app)?;
 
-                let app_menu = SubmenuBuilder::new(app, "Clypra")
+                let app_menu = SubmenuBuilder::new(app, "VoxCut")
                     .about(None)
                     .separator()
                     .services()
@@ -764,6 +761,14 @@ pub fn run() {
             begin_voiceover_capture_recording,
             get_voiceover_input_level,
             stop_voiceover_capture,
+            voxcut_mcp_start,
+            voxcut_mcp_stop,
+            voxcut_mcp_reply,
+            voicevox_speakers,
+            voicevox_speaker_icons,
+            voicevox_preview,
+            voicevox_generate,
+            voicevox_discard,
             decode_frames_streaming,
             stream_timeline_frames_binary,
             release_video_decoder,
