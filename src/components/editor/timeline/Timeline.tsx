@@ -113,6 +113,15 @@ export const Timeline: React.FC = () => {
   const { isPlaying, duration } = usePlaybackStatus();
   const { seek: transportSeek } = useTransportControls();
   const containerRef = useRef<HTMLDivElement>(null);
+  // Middle-button (wheel) drag pans the timeline so content follows the pointer
+  // 1:1, like DaVinci Resolve. null when no pan is active.
+  const wheelPanRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+  } | null>(null);
   const rulerDragRef = useRef<React.PointerEventHandler<HTMLDivElement> | null>(null);
   const initialFitRevisionRef = useRef<number | null>(null);
   const wasPlayingRef = useRef(false);
@@ -704,6 +713,59 @@ export const Timeline: React.FC = () => {
     [dragState],
   );
 
+  // ── Middle-button (wheel) drag pan ──────────────────────────────────────────
+  // Grab the timeline and drag: the point under the cursor stays under it, so a
+  // 300px drag right moves the content 300px right. preventDefault stops the
+  // browser's native auto-scroll (the circular widget that pans by velocity in
+  // the opposite direction).
+  const handleWheelPanDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 1 || event.pointerType !== "mouse") return;
+      const container = containerRef.current;
+      if (!container) return;
+      event.preventDefault();
+      wheelPanRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startScrollLeft: container.scrollLeft,
+        startScrollTop: container.scrollTop,
+      };
+      container.setPointerCapture(event.pointerId);
+      container.style.cursor = "grabbing";
+    },
+    [],
+  );
+
+  const handleWheelPanMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const pan = wheelPanRef.current;
+      const container = containerRef.current;
+      if (!pan || !container || event.pointerId !== pan.pointerId) return;
+      event.preventDefault();
+      // Content follows the pointer: moving the cursor right reveals content to
+      // the left, i.e. scrollLeft decreases by the pointer delta.
+      const nextLeft = pan.startScrollLeft - (event.clientX - pan.startX);
+      const nextTop = pan.startScrollTop - (event.clientY - pan.startY);
+      container.scrollLeft = Math.max(0, nextLeft);
+      container.scrollTop = Math.max(0, nextTop);
+    },
+    [],
+  );
+
+  const endWheelPan = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const pan = wheelPanRef.current;
+    const container = containerRef.current;
+    if (!pan || event.pointerId !== pan.pointerId) return;
+    wheelPanRef.current = null;
+    if (container) {
+      container.style.cursor = "";
+      if (container.hasPointerCapture(event.pointerId)) {
+        container.releasePointerCapture(event.pointerId);
+      }
+    }
+  }, []);
+
   // A source preview can leave the shared playback clock with a duration,
   // but that is not timeline content. Keep the empty timeline on its own
   // canonical ruler range so the ruler/zoom never inherit source duration.
@@ -896,6 +958,10 @@ export const Timeline: React.FC = () => {
           ref={containerRef}
           onScroll={handleScroll}
           onPointerDownCapture={handleTimelinePointerDownCapture}
+          onPointerDown={handleWheelPanDown}
+          onPointerMove={handleWheelPanMove}
+          onPointerUp={endWheelPan}
+          onPointerCancel={endWheelPan}
           onClick={seekFromPointer}
           onContextMenu={handleTimelineContextMenu}
           id="timeline-tracks-container"
