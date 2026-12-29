@@ -7,6 +7,7 @@ import {
   Captions,
   Keyboard,
   MessageSquarePlus,
+  Plug,
 } from "lucide-react";
 import { platform } from "@/core/platform";
 import { Modal } from "../primitives/Modal";
@@ -21,6 +22,7 @@ import { CacheSettings } from "@/components/settings/CacheSettings";
 import { AboutTab } from "@/components/settings/AboutTab";
 import { DiagnosticsTab } from "@/components/settings/DiagnosticsTab";
 import { FeedbackTab } from "@/components/settings/FeedbackTab";
+import { McpTab } from "@/components/settings/McpTab";
 
 // Re-export shared primitives for backward compatibility
 export { SettingRow } from "@/components/settings/SettingRow";
@@ -37,6 +39,7 @@ export type SettingsTabId =
   | "shortcuts"
   | "captions"
   | "cache"
+  | "mcp"
   | "diagnostics"
   | "about"
   | "feedback";
@@ -78,6 +81,12 @@ const TABS: TabDefinition[] = [
     labelKey: "settings.tabs.storage",
     defaultLabel: "Storage & Cache",
     icon: HardDrive,
+  },
+  {
+    id: "mcp",
+    labelKey: "settings.tabs.mcp",
+    defaultLabel: "MCP",
+    icon: Plug,
   },
   {
     id: "diagnostics",
@@ -212,6 +221,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <WhisperSettings />
             ))}
           {activeTab === "cache" && <CacheSettings />}
+          {activeTab === "mcp" && <McpTab />}
           {activeTab === "diagnostics" && <DiagnosticsTab />}
           {activeTab === "about" && <AboutTab />}
           {activeTab === "feedback" && <FeedbackTab />}
