@@ -266,6 +266,38 @@ pub async fn voicevox_audio_query(request: SpeechRequest) -> Result<AudioQueryRe
     Ok(AudioQueryResult { query, duration })
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KanaRequest {
+    /// AquesTalk-style katakana for ONE phrase, e.g. "キョウワ'". The engine
+    /// parses the reading and accent and returns a single accent phrase.
+    kana: String,
+    style_id: u32,
+}
+
+/// Rebuild one accent phrase from edited katakana. VOICEVOX's `/accent_phrases`
+/// with `is_kana=true` re-derives the moras (consonant/vowel/length) and accent
+/// from the reading, so a wrong reading can be fixed by editing the kana rather
+/// than hand-assembling moras. Returns the phrases array the engine produced.
+#[tauri::command]
+pub async fn voicevox_kana_phrases(request: KanaRequest) -> Result<Value, String> {
+    if request.kana.trim().is_empty() || request.kana.chars().count() > 300 {
+        return Err("voicevox_invalid_input".into());
+    }
+    let http = client()?;
+    let style = request.style_id.to_string();
+    let phrases = response_json(
+        http.post(format!("{BASE}/accent_phrases"))
+            .query(&[
+                ("speaker", style.as_str()),
+                ("text", request.kana.as_str()),
+                ("is_kana", "true"),
+            ]),
+    )
+    .await?;
+    Ok(phrases)
+}
+
 #[tauri::command]
 pub async fn voicevox_preview(request: SpeechRequest) -> Result<String, String> {
     let (wav, _) = synthesize(request).await?;

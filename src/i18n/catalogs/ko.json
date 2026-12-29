@@ -736,6 +736,7 @@
   "voicevox.accentHigh": "{mora}: high",
   "voicevox.accentLow": "{mora}: low",
   "voicevox.accentEdit": "Edit accent",
+  "voicevox.accentReading": "Reading (katakana)",
   "voicevox.intonation": "억양",
   "voicevox.preview": "미리 듣기",
   "voicevox.stop": "정지",

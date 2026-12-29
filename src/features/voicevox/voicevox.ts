@@ -34,6 +34,12 @@ export interface AudioQueryResult {
 export const loadAudioQuery = (speech: VoicevoxSpeech) =>
   invoke<AudioQueryResult>("voicevox_audio_query", { request: requestWithAccent(speech) });
 
+/** Re-derive one accent phrase from edited katakana (AquesTalk reading, e.g.
+ * "キョウワ'"). VOICEVOX rebuilds the moras and accent from the reading, so a
+ * wrong reading is fixed by the kana rather than by hand-editing moras. */
+export const loadKanaPhrases = (kana: string, styleId: number) =>
+  invoke<unknown[]>("voicevox_kana_phrases", { request: { kana, styleId } });
+
 export interface Speaker {
   name: string;
   speaker_uuid: string;

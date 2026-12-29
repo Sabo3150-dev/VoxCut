@@ -736,6 +736,7 @@
   "voicevox.accentHigh": "{mora}: high",
   "voicevox.accentLow": "{mora}: low",
   "voicevox.accentEdit": "Edit accent",
+  "voicevox.accentReading": "Reading (katakana)",
   "voicevox.intonation": "Intonation",
   "voicevox.preview": "Anhören",
   "voicevox.stop": "Stopp",

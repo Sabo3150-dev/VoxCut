@@ -736,6 +736,7 @@
   "voicevox.accentHigh": "{mora}: 高",
   "voicevox.accentLow": "{mora}: 低",
   "voicevox.accentEdit": "アクセント編集",
+  "voicevox.accentReading": "読み（カタカナ）",
   "voicevox.intonation": "抑揚",
   "voicevox.preview": "試聴",
   "voicevox.stop": "停止",

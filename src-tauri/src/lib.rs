@@ -767,6 +767,7 @@ pub fn run() {
             voicevox_speakers,
             voicevox_speaker_icons,
             voicevox_audio_query,
+            voicevox_kana_phrases,
             voicevox_preview,
             voicevox_generate,
             voicevox_discard,

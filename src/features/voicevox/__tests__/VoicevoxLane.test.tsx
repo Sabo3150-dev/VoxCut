@@ -178,6 +178,42 @@ describe("VV dialogue on a timeline row", () => {
     expect(screen.getByTestId("accent-editor")).toBeInTheDocument();
   });
 
+  it("rebuilds a phrase from an edited katakana reading", async () => {
+    const speech: VoicevoxSpeech = { ...preset, text: "今日は" };
+    const clip = await generateSpeechClip(speech);
+    vi.mocked(invoke).mockImplementation((command, args) => {
+      if (command === "voicevox_audio_query") {
+        return Promise.resolve({
+          duration: 1.2,
+          query: { accent_phrases: [{ accent: 1, moras: [{ text: "キョ", vowel: "o", vowel_length: 0.1, pitch: 5 }] }] },
+        }) as never;
+      }
+      if (command === "voicevox_kana_phrases") {
+        // Engine re-reads the kana "コンニチワ'" into a fresh phrase.
+        expect((args as { request: { kana: string } }).request.kana).toBe("コンニチワ'");
+        return Promise.resolve([{
+          accent: 5,
+          moras: ["コ", "ン", "ニ", "チ", "ワ"].map((text) => ({ text, vowel: "a", vowel_length: 0.1, pitch: 5 })),
+        }]) as never;
+      }
+      return Promise.resolve(audio) as never;
+    });
+
+    const { container } = render(<Track track={track} clips={[clip]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-clip-id]")!);
+    const accentButton = screen.getByRole("button", { name: "Edit accent" });
+    await waitFor(() => expect(accentButton).toBeEnabled());
+    fireEvent.click(accentButton);
+
+    const reading = screen.getByLabelText("Reading (katakana)");
+    fireEvent.change(reading, { target: { value: "コンニチワ'" } });
+    fireEvent.keyDown(reading, { key: "Enter" });
+
+    // The rebuilt moras replace the old single-mora phrase.
+    await waitFor(() => expect(screen.getByLabelText("Reading (katakana)")).toHaveValue("コンニチワ'"));
+    expect(screen.getByTestId("accent-editor").textContent).toContain("ニ");
+  });
+
   it("opens the actual clip text on double-click and keeps the original on Escape", async () => {
     const speech: VoicevoxSpeech = { ...preset, text: "最初のセリフ" };
     const clip = await generateSpeechClip(speech);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHigh, setAccent, type AccentPhrase } from "../AccentEditor";
+import { isHigh, phraseToKana, setAccent, type AccentPhrase } from "../AccentEditor";
 
 function phrase(n: number, accent: number): AccentPhrase {
   return {
@@ -55,5 +55,22 @@ describe("setAccent", () => {
 
   it("a 1-mora phrase cannot be 平板; stays at 1", () => {
     expect(setAccent(phrase(1, 1), 0).accent).toBe(1);
+  });
+});
+
+describe("phraseToKana", () => {
+  const kana = (texts: string[], accent: number, interrogative = false): AccentPhrase => ({
+    moras: texts.map((text) => ({ text, vowel: "a", vowel_length: 0.1, pitch: 5 })),
+    accent,
+    is_interrogative: interrogative,
+  });
+
+  it("joins mora texts and marks the nucleus with '", () => {
+    expect(phraseToKana(kana(["キョ", "ウ", "ワ"], 1))).toBe("キョ'ウワ");
+    expect(phraseToKana(kana(["キョ", "ウ", "ワ"], 3))).toBe("キョウワ'");
+  });
+
+  it("appends ? for an interrogative phrase", () => {
+    expect(phraseToKana(kana(["ソ", "ウ"], 2, true))).toBe("ソウ'?");
   });
 });
