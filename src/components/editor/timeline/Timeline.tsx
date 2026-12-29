@@ -794,7 +794,9 @@ export const Timeline: React.FC = () => {
         base: additive ? [...useUIStore.getState().selectedClipIds] : [],
         moved: false,
       };
-      container.setPointerCapture(event.pointerId);
+      // Do not capture yet. Keeping the original row as the click target lets
+      // its double-click handler open a VOICEVOX editor. Capture only after the
+      // pointer actually becomes a marquee drag.
     },
     [],
   );
@@ -808,7 +810,10 @@ export const Timeline: React.FC = () => {
       const curX = event.clientX - rect.left + container.scrollLeft;
       const curY = event.clientY - rect.top + container.scrollTop;
       if (!m.moved && Math.abs(curX - m.startX) < 4 && Math.abs(curY - m.startY) < 4) return;
-      m.moved = true;
+      if (!m.moved) {
+        m.moved = true;
+        container.setPointerCapture(event.pointerId);
+      }
       const left = Math.min(m.startX, curX);
       const top = Math.min(m.startY, curY);
       const width = Math.abs(curX - m.startX);

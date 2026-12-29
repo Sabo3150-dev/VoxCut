@@ -230,6 +230,25 @@ describe("Timeline click behavior", () => {
     expect(seekMock).not.toHaveBeenCalled();
   });
 
+  it("does not capture a simple empty-space click before it becomes a marquee drag", () => {
+    const { container } = render(<Timeline />);
+    const scroller = container.querySelector("#timeline-tracks-container") as HTMLDivElement;
+    const setPointerCapture = vi.fn();
+    Object.defineProperty(scroller, "setPointerCapture", { value: setPointerCapture, configurable: true });
+    Object.defineProperty(scroller, "scrollLeft", { value: 0, writable: true, configurable: true });
+    Object.defineProperty(scroller, "scrollTop", { value: 0, writable: true, configurable: true });
+    scroller.getBoundingClientRect = () => ({
+      left: 0, right: 500, top: 0, bottom: 200, width: 500, height: 200,
+      x: 0, y: 0, toJSON: () => ({}),
+    }) as DOMRect;
+
+    fireEvent.pointerDown(scroller, { clientX: 100, clientY: 100, button: 0, pointerId: 7, pointerType: "mouse" });
+    expect(setPointerCapture).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(scroller, { clientX: 120, clientY: 120, pointerId: 7, pointerType: "mouse" });
+    expect(setPointerCapture).toHaveBeenCalledWith(7);
+  });
+
   it("reveals a clip selected from the program preview", () => {
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       callback(0);

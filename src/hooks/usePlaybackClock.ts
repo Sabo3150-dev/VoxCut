@@ -141,8 +141,12 @@ export function useTransportControls() {
 
   return useMemo(
     () => {
+      // HMR and project reloads can dispose the authority captured by this
+      // render without remounting the preview controls. Always prefer the live
+      // session authority; a disposed captured authority has no active context
+      // and makes Play appear to rewind without starting.
       const getActiveAuthority = () =>
-        authority ?? getActiveSessionOrNull()?.transportAuthority ?? null;
+        getActiveSessionOrNull()?.transportAuthority ?? authority ?? null;
 
       const prepareProgramPreviewAudio = () => {
         // Source Preview owns its visible HTMLMediaElement. Never unlock or

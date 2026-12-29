@@ -334,6 +334,8 @@ describe("Project Serialization Layer", () => {
     });
 
     expect(snapshot.project.id).toBe("project-complete");
+    expect(snapshot.project.duration).toBe(2);
+    expect(snapshot.rustProject.duration).toBe(2);
     expect(snapshot.tracks).toHaveLength(1);
     expect(snapshot.clips).toHaveLength(1);
     expect(snapshot.gaps[0].id).toBe("gap-1");

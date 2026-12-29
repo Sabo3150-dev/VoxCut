@@ -34,6 +34,7 @@ import type {
 } from "./index";
 import type { Gap } from "./gap";
 import { resolveTrackTypeForClip } from "@/lib/timeline/trackTypeConfig";
+import { getTimelineContentEnd } from "@/lib/timeline/timelineClip";
 import { fitDrawingStrokesToBounds } from "@/core/drawing/drawingGeometry";
 import { isValidFrameRate } from "@/store/settingsTypes";
 import {
@@ -380,6 +381,15 @@ export function validateAndMigrateProjectPayload(
   const effectiveProject = migrationResult.project;
   const effectiveClips = migrationResult.clips;
   const effectiveCaptionTracks = migrationResult.captionTracks;
+
+  // Some projects historically persisted duration=0 even with timeline clips.
+  // That leaves transport consumers with a zero-length program and Play can
+  // immediately stop or restart at zero. Rebuild the canonical duration from
+  // the loaded clips; normalization below marks and re-saves the migration.
+  effectiveProject.duration = Math.max(
+    effectiveProject.duration || 0,
+    getTimelineContentEnd(effectiveClips),
+  );
 
   const normalizedRust = toRustProject(effectiveProject, {
     mediaAssets,
