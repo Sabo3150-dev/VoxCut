@@ -2081,8 +2081,19 @@ class SessionRegistry {
   }
 }
 
-// Global registry instance
-const sessionRegistry = new SessionRegistry();
+// Keep the live session registry across Vite Fast Refresh. Recreating this
+// module used to orphan an already-open ProjectSession: the editor stayed on
+// screen, but transport and local MCP resolved no active session, so Play did
+// nothing (or snapped the visible playhead to zero). A full reload still gets a
+// fresh registry; project close still disposes it through the normal API.
+type ProjectSessionHotData = { sessionRegistry?: SessionRegistry };
+const hotSessionData = import.meta.hot?.data as ProjectSessionHotData | undefined;
+const sessionRegistry = hotSessionData?.sessionRegistry ?? new SessionRegistry();
+if (import.meta.hot) {
+  import.meta.hot.dispose((data) => {
+    (data as ProjectSessionHotData).sessionRegistry = sessionRegistry;
+  });
+}
 
 /**
  * Get active project session.
