@@ -176,9 +176,20 @@ describe("VV dialogue on a timeline row", () => {
     await waitFor(() => expect(accentButton).toBeEnabled());
     fireEvent.click(accentButton);
     expect(screen.getByTestId("accent-editor")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "ウ: low" }));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith(
+      "voicevox_generate",
+      expect.objectContaining({
+        request: expect.objectContaining({
+          accentPhrases: [expect.objectContaining({ accent: 2 })],
+        }),
+      }),
+    ));
   });
 
-  it("rebuilds a phrase from an edited katakana reading", async () => {
+  it("normalizes hiragana and rebuilds a phrase from the edited reading", async () => {
     const speech: VoicevoxSpeech = { ...preset, text: "今日は" };
     const clip = await generateSpeechClip(speech);
     vi.mocked(invoke).mockImplementation((command, args) => {
@@ -206,12 +217,53 @@ describe("VV dialogue on a timeline row", () => {
     fireEvent.click(accentButton);
 
     const reading = screen.getByLabelText("Reading (katakana)");
-    fireEvent.change(reading, { target: { value: "コンニチワ'" } });
+    fireEvent.change(reading, { target: { value: "こんにちわ" } });
     fireEvent.keyDown(reading, { key: "Enter" });
 
     // The rebuilt moras replace the old single-mora phrase.
     await waitFor(() => expect(screen.getByLabelText("Reading (katakana)")).toHaveValue("コンニチワ'"));
     expect(screen.getByTestId("accent-editor").textContent).toContain("ニ");
+  });
+
+  it("merges phrase gaps and splits mora gaps", async () => {
+    const speech: VoicevoxSpeech = { ...preset, text: "きょうは" };
+    const clip = await generateSpeechClip(speech);
+    const mora = (text: string) => ({ text, vowel: "a", vowel_length: 0.1, pitch: 5 });
+    vi.mocked(invoke).mockImplementation((command, args) => {
+      if (command === "voicevox_audio_query") {
+        return Promise.resolve({
+          duration: 1.2,
+          query: {
+            accent_phrases: [
+              { accent: 2, moras: [mora("キョ"), mora("ウ")] },
+              { accent: 1, moras: [mora("ワ")] },
+            ],
+          },
+        }) as never;
+      }
+      if (command === "voicevox_kana_phrases") {
+        const kana = (args as { request: { kana: string } }).request.kana;
+        if (kana === "キョウワ'") return Promise.resolve([{ accent: 3, moras: [mora("キョ"), mora("ウ"), mora("ワ")] }]) as never;
+        if (kana === "キョ'") return Promise.resolve([{ accent: 1, moras: [mora("キョ")] }]) as never;
+        if (kana === "ウワ'") return Promise.resolve([{ accent: 2, moras: [mora("ウ"), mora("ワ")] }]) as never;
+        return Promise.reject(new Error(`unexpected kana: ${kana}`)) as never;
+      }
+      return Promise.resolve(audio) as never;
+    });
+
+    const { container } = render(<Track track={track} clips={[clip]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-clip-id]")!);
+    const accentButton = screen.getByRole("button", { name: "Edit accent" });
+    await waitFor(() => expect(accentButton).toBeEnabled());
+    fireEvent.click(accentButton);
+
+    fireEvent.click(screen.getByRole("button", { name: "Merge phrases" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Merge phrases" })).toBeNull());
+    expect(screen.getAllByLabelText("Reading (katakana)")).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Split phrase" })[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Merge phrases" })).toBeInTheDocument());
+    expect(screen.getAllByLabelText("Reading (katakana)")).toHaveLength(2);
   });
 
   it("opens the actual clip text on double-click and keeps the original on Escape", async () => {

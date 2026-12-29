@@ -3,7 +3,33 @@ import { Pencil } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { loadKanaPhrases } from "./voicevox";
 
-/** One mora as VOICEVOX returns it in audio_query.accentPhrases[].moras[]. */
+/**
+ * Normalize an edited reading toward VOICEVOX katakana: convert hiragana to
+ * katakana and the long-vowel mark 'ー' stays, dropping anything that is not a
+ * kana, the accent mark `'`, a prolonged-sound mark or `?`. A mistyped hiragana
+ * reading is corrected to katakana so the engine accepts it.
+ */
+export function toKatakana(input: string): string {
+  let out = "";
+  for (const ch of input.normalize("NFC")) {
+    const code = ch.codePointAt(0)!;
+    // Hiragana U+3041–U+3096 -> Katakana by +0x60.
+    if (code >= 0x3041 && code <= 0x3096) {
+      out += String.fromCodePoint(code + 0x60);
+    } else if ((code >= 0x30a1 && code <= 0x30fa) || ch === "ー" || ch === "'" || ch === "?") {
+      out += ch;
+    }
+    // else: drop kanji, latin, spaces, punctuation the engine would reject.
+  }
+  return out;
+}
+
+/** Add the accent mark VOICEVOX requires when a reading only changes kana. */
+export function normalizeKanaReading(input: string): string {
+  const kana = toKatakana(input);
+  if (!kana || kana.includes("'")) return kana;
+  return kana.endsWith("?") ? `${kana.slice(0, -1)}'?` : `${kana}'`;
+}
 export interface Mora {
   text: string;
   consonant?: string | null;
@@ -65,10 +91,15 @@ export function phraseToKana(phrase: AccentPhrase): string {
   return out;
 }
 
+/** Plain mora text of a phrase (no accent mark), for building merge/split kana. */
+function moraText(phrase: AccentPhrase): string {
+  return phrase.moras.map((m) => m.text).join("");
+}
+
 /**
  * VOICEVOX-style accent editor: one column per mora, bars show high/low, a dot
- * marks the nucleus. Click a mora to move the nucleus. Read-only here until the
- * parent wires onChange; this renders the shape for review.
+ * marks the nucleus. Click a mora to move the nucleus; click the spaces to
+ * merge or split phrases, and edit the katakana reading below.
  */
 export function AccentEditor({
   phrases,
@@ -80,70 +111,131 @@ export function AccentEditor({
   onChange?: (phrases: AccentPhrase[]) => void;
 }) {
   const { t } = useI18n();
+  const [rebuilding, setRebuilding] = useState(false);
 
   function toggle(phraseIndex: number, moraIndex: number) {
     if (!onChange) return;
     onChange(phrases.map((p, i) => (i === phraseIndex ? setAccent(p, moraIndex) : p)));
   }
 
-  async function commitKana(phraseIndex: number, kana: string) {
-    if (!onChange) return;
-    const trimmed = kana.trim();
-    if (!trimmed || trimmed === phraseToKana(phrases[phraseIndex])) return;
+  // Re-derive one or more phrases from kana strings through the engine, then
+  // splice them in place of `count` phrases starting at `at`. The engine fixes
+  // moras and accent; an empty or rejected reading leaves the phrases as they
+  // were. Readings are katakana-normalized so a mistyped hiragana still works.
+  async function rederive(at: number, count: number, kanas: string[]) {
+    if (!onChange || rebuilding) return;
+    const cleaned = kanas.map((k) => normalizeKanaReading(k).trim()).filter(Boolean);
+    if (!cleaned.length) return;
+    setRebuilding(true);
     try {
-      // The engine re-reads one phrase; it returns an array, we take phrase 0.
-      const result = (await loadKanaPhrases(trimmed, styleId)) as AccentPhrase[];
-      const rebuilt = result?.[0];
-      if (!rebuilt?.moras?.length) return;
-      onChange(phrases.map((p, i) => (i === phraseIndex ? { ...rebuilt } : p)));
+      const rebuilt: AccentPhrase[] = [];
+      for (const kana of cleaned) {
+        const result = (await loadKanaPhrases(kana, styleId)) as AccentPhrase[];
+        const phrase = result?.[0];
+        if (!phrase?.moras?.length) return; // reject the whole edit on a bad part
+        rebuilt.push({ ...phrase });
+      }
+      // A reading edit must not remove punctuation pauses owned by the last
+      // replaced phrase. Merge/split keep that pause on their new last phrase.
+      const oldTail = phrases[at + count - 1];
+      if (oldTail?.pause_mora && rebuilt.length) {
+        rebuilt[rebuilt.length - 1] = { ...rebuilt[rebuilt.length - 1], pause_mora: oldTail.pause_mora };
+      }
+      onChange([...phrases.slice(0, at), ...rebuilt, ...phrases.slice(at + count)]);
     } catch {
-      // Invalid kana or engine offline: keep the current phrase unchanged.
+      // Invalid kana or engine offline: keep the phrases unchanged.
+    } finally {
+      setRebuilding(false);
     }
+  }
+
+  function commitKana(phraseIndex: number, kana: string) {
+    const normalized = normalizeKanaReading(kana);
+    if (!normalized.trim() || normalized === phraseToKana(phrases[phraseIndex])) return;
+    void rederive(phraseIndex, 1, [normalized]);
+  }
+
+  // Merge two neighboring phrases: concatenate their plain kana, re-derive one.
+  function mergeAt(gapIndex: number) {
+    const right = phrases[gapIndex + 1];
+    const kana = moraText(phrases[gapIndex]) + moraText(right) + (right.is_interrogative ? "?" : "");
+    void rederive(gapIndex, 2, [kana]);
+  }
+
+  // Split a phrase between mora `mi` and `mi+1`: re-derive two phrases.
+  function splitAt(phraseIndex: number, mi: number) {
+    const texts = phrases[phraseIndex].moras.map((m) => m.text);
+    const left = texts.slice(0, mi + 1).join("");
+    const right = texts.slice(mi + 1).join("") + (phrases[phraseIndex].is_interrogative ? "?" : "");
+    if (!left || !right) return;
+    void rederive(phraseIndex, 1, [left, right]);
   }
 
   return (
     <div className="rounded-md border border-border-default bg-surface-elevated p-3">
-      <div className="flex items-start gap-4 overflow-x-auto pt-5" data-testid="accent-editor">
+      <div className="flex items-start gap-1 overflow-x-auto pt-2" data-testid="accent-editor">
         {phrases.map((phrase, pi) => (
-          <div key={pi} className="flex items-start gap-4">
-            {pi > 0 && <div className="mb-6 w-px self-stretch bg-border-default" />}
-            <div className="relative flex flex-col items-center">
-              <span className="absolute -top-5 left-0 right-0 text-center text-[10px] text-text-muted">
-                {t("voicevox.accentPhrase", { n: pi + 1 })}
-              </span>
-              <div className="flex items-end gap-1" style={{ height: 64 }}>
+          <div key={pi} className="flex items-start">
+            {pi > 0 && (
+              <button
+                type="button"
+                disabled={!onChange || rebuilding}
+                onClick={() => mergeAt(pi - 1)}
+                aria-label={t("voicevox.accentMerge")}
+                title={t("voicevox.accentMerge")}
+                className="group mx-0.5 flex h-16 w-3 items-center justify-center rounded hover:bg-accent-primary/15 disabled:cursor-default disabled:hover:bg-transparent"
+              >
+                <span className="h-10 w-px bg-border-default group-hover:bg-accent-primary" />
+              </button>
+            )}
+            <div className="flex flex-col items-center">
+              <div className="flex items-end" style={{ height: 64 }}>
                 {phrase.moras.map((mora, mi) => {
                   const high = isHigh(mi, phrase.accent);
                   const isNucleus = mi + 1 === phrase.accent && phrase.accent < phrase.moras.length + 0.5 && high;
+                  const canSplit = mi < phrase.moras.length - 1;
                   return (
-                    <button
-                      type="button"
-                      key={mi}
-                      onClick={() => toggle(pi, mi)}
-                      className="flex h-full flex-col items-center justify-end outline-none"
-                      aria-label={t(high ? "voicevox.accentHigh" : "voicevox.accentLow", { mora: mora.text })}
-                    >
-                      <span className="relative" style={{ width: 28 }}>
-                        {isNucleus && (
-                          <span className="absolute -top-4 left-0 right-0 text-center text-[10px] text-accent-primary">
-                            ●
-                          </span>
-                        )}
-                        <span
-                          className={`block rounded-t ${high ? "bg-accent-primary" : "bg-surface-sunken"}`}
-                          style={{ height: high ? 48 : 20 }}
-                        />
-                      </span>
-                      <span className="mt-1 text-xs text-text-primary">{mora.text}</span>
-                    </button>
+                    <div key={mi} className="flex items-end">
+                      <button
+                        type="button"
+                        onClick={() => toggle(pi, mi)}
+                        className="flex h-full flex-col items-center justify-end outline-none"
+                        aria-label={t(high ? "voicevox.accentHigh" : "voicevox.accentLow", { mora: mora.text })}
+                      >
+                        <span className="relative" style={{ width: 28 }}>
+                          {isNucleus && (
+                            <span className="absolute -top-4 left-0 right-0 text-center text-[10px] text-accent-primary">
+                              ●
+                            </span>
+                          )}
+                          <span
+                            className={`block rounded-t ${high ? "bg-accent-primary" : "bg-surface-sunken"}`}
+                            style={{ height: high ? 48 : 20 }}
+                          />
+                        </span>
+                        <span className="mt-1 text-xs text-text-primary">{mora.text}</span>
+                      </button>
+                      {canSplit && (
+                        <button
+                          type="button"
+                          disabled={!onChange || rebuilding}
+                          onClick={() => splitAt(pi, mi)}
+                          aria-label={t("voicevox.accentSplit")}
+                          title={t("voicevox.accentSplit")}
+                          className="group flex h-16 w-2 items-center justify-center self-start disabled:cursor-default"
+                        >
+                          <span className="h-10 w-px bg-transparent group-hover:bg-accent-primary/70" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
               <KanaInput
                 value={phraseToKana(phrase)}
-                disabled={!onChange}
+                disabled={!onChange || rebuilding}
                 label={t("voicevox.accentReading")}
-                onCommit={(kana) => void commitKana(pi, kana)}
+                onCommit={(kana) => commitKana(pi, kana)}
               />
             </div>
           </div>
@@ -186,10 +278,11 @@ function KanaInput({
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter") { e.preventDefault(); onCommit(draft); }
+          if (e.key === "Enter") { e.preventDefault(); const k = normalizeKanaReading(draft); setDraft(k); onCommit(k); }
           if (e.key === "Escape") { e.preventDefault(); setDraft(value); }
         }}
-        onBlur={() => onCommit(draft)}
+        onCompositionEnd={(e) => setDraft(toKatakana(e.currentTarget.value))}
+        onBlur={() => { const k = normalizeKanaReading(draft); setDraft(k); onCommit(k); }}
       />
     </div>
   );

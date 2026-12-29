@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHigh, phraseToKana, setAccent, type AccentPhrase } from "../AccentEditor";
+import { isHigh, normalizeKanaReading, phraseToKana, setAccent, toKatakana, type AccentPhrase } from "../AccentEditor";
 
 function phrase(n: number, accent: number): AccentPhrase {
   return {
@@ -72,5 +72,18 @@ describe("phraseToKana", () => {
 
   it("appends ? for an interrogative phrase", () => {
     expect(phraseToKana(kana(["ソ", "ウ"], 2, true))).toBe("ソウ'?");
+  });
+});
+
+describe("kana normalization", () => {
+  it("converts hiragana, including voiced kana, to katakana", () => {
+    expect(toKatakana("こんにちは がっこう")).toBe("コンニチハガッコウ");
+    expect(toKatakana("ゔぁ")).toBe("ヴァ");
+  });
+
+  it("keeps an explicit nucleus and adds one when omitted", () => {
+    expect(normalizeKanaReading("きょう'わ")).toBe("キョウ'ワ");
+    expect(normalizeKanaReading("きょうわ")).toBe("キョウワ'");
+    expect(normalizeKanaReading("そう? ")).toBe("ソウ'?");
   });
 });

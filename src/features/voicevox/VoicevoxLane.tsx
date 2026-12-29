@@ -119,7 +119,12 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
       setError("");
       const current = () => useVoicevoxDraftStore.getState().edit === edit;
       try {
-        await generateSpeechClip({ ...preset, text: value }, edit.original, current, edit);
+        await generateSpeechClip(
+          { ...preset, text: value, accentPhrases: accentPhrases ?? undefined },
+          edit.original,
+          current,
+          edit,
+        );
         close();
       } catch (reason) {
         if (current()) {
@@ -226,7 +231,7 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
             className="pointer-events-auto absolute left-0 top-full z-[46] mt-1 w-max max-w-[520px] shadow-lg"
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <AccentEditor phrases={accentPhrases} onChange={setAccentPhrases} />
+            <AccentEditor phrases={accentPhrases} styleId={preset.styleId} onChange={setAccentPhrases} />
           </div>
         )}
       </div>
