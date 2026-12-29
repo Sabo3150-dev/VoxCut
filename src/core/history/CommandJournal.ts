@@ -339,7 +339,10 @@ export class CommandJournal {
   }
 
   /**
-   * Get all commands (for debugging).
+   * Get all commands still reachable by undo/redo. CompositeCommand groups are
+   * returned as-is; callers that need child commands expand them via the
+   * command's own getCommands(). Used for debugging and by the save-time
+   * VOICEVOX GC (to find media a clip in history still references).
    */
   getAllCommands(): readonly Command[] {
     return this._history;

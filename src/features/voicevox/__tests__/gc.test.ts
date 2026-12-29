@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { MediaAsset } from "@/types";
 import type { Clip } from "@/types";
 import {
+  collectHistoryMediaIds,
   collectUnusedVoicevoxAudio,
   collectUsedVoicevoxAudioIds,
   unusedVoicevoxAssetIds,
@@ -102,6 +103,53 @@ describe("unusedVoicevoxAssetIds", () => {
   it("keeps every VOICEVOX asset that still has a clip", () => {
     const assets = [vvAsset("a", `C:/x/${uuidA}.wav`), vvAsset("b", `C:/x/${uuidB}.wav`)];
     expect(unusedVoicevoxAssetIds(assets, [clip("a"), clip("b")])).toEqual([]);
+  });
+
+  it("keeps an orphan asset while undo history still references it", () => {
+    const assets = [
+      vvAsset("used", `C:/x/${uuidA}.wav`),
+      vvAsset("orphan", `C:/x/${uuidB}.wav`),
+    ];
+    const history = new Set(["orphan"]);
+    // No clip points at "orphan", but undo could restore it → keep it.
+    expect(unusedVoicevoxAssetIds(assets, [clip("used")], history)).toEqual([]);
+  });
+
+  it("reclaims an orphan once it falls out of history", () => {
+    const assets = [vvAsset("orphan", `C:/x/${uuidB}.wav`)];
+    expect(unusedVoicevoxAssetIds(assets, [], new Set())).toEqual(["orphan"]);
+  });
+});
+
+describe("collectHistoryMediaIds", () => {
+  it("reads mediaId from a serialized delete command", () => {
+    const cmd = {
+      toJSON: () => ({
+        type: "DeleteClip",
+        clipId: "c1",
+        deletedClip: { id: "c1", mediaId: "orphan", startTime: 0 },
+      }),
+    };
+    expect(collectHistoryMediaIds([cmd])).toEqual(new Set(["orphan"]));
+  });
+
+  it("expands a composite command into its children", () => {
+    const composite = {
+      getCommands: () => [
+        { toJSON: () => ({ clip: { mediaId: "m1" } }) },
+        { toJSON: () => ({ deletedClip: { mediaId: "m2" } }) },
+      ],
+    };
+    expect(collectHistoryMediaIds([composite])).toEqual(new Set(["m1", "m2"]));
+  });
+
+  it("ignores a command that cannot serialize", () => {
+    const bad = {
+      toJSON: () => {
+        throw new Error("nope");
+      },
+    };
+    expect(collectHistoryMediaIds([bad])).toEqual(new Set());
   });
 });
 

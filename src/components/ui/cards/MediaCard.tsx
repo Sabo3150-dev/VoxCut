@@ -18,6 +18,7 @@ interface MediaCardProps {
   isUsedInTimeline: boolean;
   onClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  onKeyDown?: (e: React.KeyboardEvent) => void;
   onAddToTimeline: () => void;
 }
 
@@ -27,6 +28,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   isUsedInTimeline,
   onClick,
   onContextMenu,
+  onKeyDown,
   onAddToTimeline,
 }) => {
   const { previewAsset } = useUIStore();
@@ -48,9 +50,11 @@ export const MediaCard: React.FC<MediaCardProps> = ({
     [asset],
   );
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
     onClick(); // Keep selection state
     previewAsset(asset); // Switch to source preview + auto-pause program
+    // Move keyboard focus to the card so Delete/Backspace can target it.
+    (e.currentTarget.parentElement as HTMLElement | null)?.focus();
   };
 
   // Self-heal: If video asset is missing a posterFrame, lazily extract it in background
@@ -101,10 +105,20 @@ export const MediaCard: React.FC<MediaCardProps> = ({
     );
 
   return (
+    // Outer wrapper owns the right-click and keyboard focus. The draggable
+    // element is nested so the HTML5 drag source never swallows the contextmenu
+    // event (WebView2 drops contextmenu on draggable="true" elements, which
+    // killed the media-pool menu). tabIndex makes Delete/Backspace reach a
+    // focused card without a global key listener fighting the timeline.
+    <div
+      onContextMenu={onContextMenu}
+      onKeyDown={onKeyDown}
+      tabIndex={0}
+      className="outline-none"
+    >
     <div
       ref={drag as unknown as React.Ref<HTMLDivElement>}
       onClick={handleClick}
-      onContextMenu={onContextMenu}
       className={`group relative bg-surface-elevated border border-border-default/60 hover:border-border-strong rounded-lg shadow-xs overflow-hidden transition-all cursor-pointer ${isDragging ? "opacity-50" : ""} ${isSelected ? "ring-1 ring-accent" : ""} ${asset.isMissing ? "ring-1 ring-red-500/60" : ""}`}
     >
       <div className="aspect-video bg-surface-elevated flex items-center justify-center relative">
@@ -177,6 +191,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       >
         <Plus size={14} className="text-white" />
       </button>
+    </div>
     </div>
   );
 };

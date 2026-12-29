@@ -1975,11 +1975,21 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       // save, so a clip still reachable by undo keeps both its asset and file.
       try {
         const { useTimelineStore } = await import("./timelineStore");
-        const { unusedVoicevoxAssetIds, collectUnusedVoicevoxAudio } =
-          await import("@/features/voicevox/gc");
+        const { useHistoryStore } = await import("./historyStore");
+        const {
+          unusedVoicevoxAssetIds,
+          collectUnusedVoicevoxAudio,
+          collectHistoryMediaIds,
+        } = await import("@/features/voicevox/gc");
+        // Protect any VOICEVOX asset an undo/redo command could still restore,
+        // so Ctrl+S never deletes audio the history can bring back.
+        const historyMediaIds = collectHistoryMediaIds(
+          useHistoryStore.getState().journal.getAllCommands(),
+        );
         const orphanIds = unusedVoicevoxAssetIds(
           get().mediaAssets,
           useTimelineStore.getState().clips,
+          historyMediaIds,
         );
         if (orphanIds.length > 0) {
           const orphans = new Set(orphanIds);

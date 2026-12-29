@@ -58,6 +58,19 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
     return mediaAssets.filter((a) => a.isMissing);
   }, [mediaAssets]);
 
+  // Delete / Backspace removes a focused media-pool card, matching the context
+  // menu's Delete item. Scoped to the card via onKeyDown + tabIndex, so it never
+  // competes with the timeline's own Delete handler or eats a text edit.
+  const handleCardKeyDown = useCallback(
+    (e: React.KeyboardEvent, mediaId: string) => {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      if (renameTarget) return;
+      e.preventDefault();
+      removeMediaAsset(mediaId);
+    },
+    [renameTarget, removeMediaAsset],
+  );
+
   const getMediaType = (path: string): "video" | "audio" | "image" => {
     const lower = path.toLowerCase();
     if (/\.(mp4|mov|mkv|webm|flv)$/i.test(lower)) return "video";
@@ -281,12 +294,17 @@ export const MediaTab: React.FC<MediaTabProps> = ({ onAddToTimeline }) => {
                 onClick={() => setPreviewMedia(asset.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  // Stop the same contextmenu event from bubbling to window,
+                  // where the ContextMenu's global close listener would fire
+                  // onClose and shut the menu the instant it opens.
+                  e.stopPropagation();
                   setContextMenu({
                     x: e.clientX,
                     y: e.clientY,
                     mediaId: asset.id,
                   });
                 }}
+                onKeyDown={(e) => handleCardKeyDown(e, asset.id)}
                 onAddToTimeline={() => onAddToTimeline?.(asset, "media")}
               />
             ))}
