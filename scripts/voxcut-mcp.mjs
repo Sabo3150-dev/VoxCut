@@ -24,7 +24,26 @@ const tools = [
     startTime: { type: "number", minimum: 0, maximum: 86400, description: "Seconds on the timeline" },
     styleId: { type: "integer", minimum: 0, description: "VOICEVOX style ID. Defaults to the track preset or first available voice." },
   }, ["projectId", "session", "revision", "text", "startTime"]),
+  tool("vv_update_dialogue", "Re-synthesize an existing VOICEVOX clip with new text and/or voice. Supply projectId, session, revision and the clipId. Poll vv_get_job.", {
+    projectId: id, session: id, revision: id, clipId: id,
+    text: { type: "string", minLength: 1, maxLength: 2000, description: "New dialogue text. Omit to keep the current text." },
+    styleId: { type: "integer", minimum: 0, description: "New VOICEVOX style ID (speaker/style). Omit to keep the current voice." },
+  }, ["projectId", "session", "revision", "clipId"]),
   tool("vv_get_job", "Check the status of a speech job in this project session.", { jobId: id }, ["jobId"]),
+  tool("timeline_move_clip", "Move a clip to a new start time (and optionally another track). Supply projectId, session, revision and clipId.", {
+    projectId: id, session: id, revision: id, clipId: id,
+    startTime: { type: "number", minimum: 0, maximum: 86400, description: "New start time in seconds" },
+    trackId: { ...id, description: "Target track. Omit to keep the current track." },
+  }, ["projectId", "session", "revision", "clipId", "startTime"]),
+  tool("timeline_trim_clip", "Trim a clip's left or right edge. Supply projectId, session, revision and clipId.", {
+    projectId: id, session: id, revision: id, clipId: id,
+    side: { type: "string", enum: ["left", "right"], description: "Which edge to trim" },
+    deltaTime: { type: "number", description: "Seconds to move the edge; positive grows the right edge / moves the left edge right" },
+  }, ["projectId", "session", "revision", "clipId", "side", "deltaTime"]),
+  tool("timeline_split_clip", "Split a clip at a time. Supply projectId, session, revision and clipId.", {
+    projectId: id, session: id, revision: id, clipId: id,
+    time: { type: "number", minimum: 0, maximum: 86400, description: "Absolute timeline time in seconds to split at" },
+  }, ["projectId", "session", "revision", "clipId", "time"]),
 ];
 
 async function callEditor(name, args) {

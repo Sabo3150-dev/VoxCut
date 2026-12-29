@@ -31,7 +31,7 @@ describe("ShiftClipsCommand", () => {
     const clips = [clip("a", "t1", 0, 2), clip("b", "t1", 2)];
     const cmd = new ShiftClipsCommand("t1", 2, 0.5, "a", clips);
     const shifted = cmd.apply(state(clips));
-    const restored = cmd.invert().apply(shifted);
+    const restored = cmd.invert().apply(shifted) as { clips: Clip[] };
     expect(restored.clips.find((c) => c.id === "b")!.startTime).toBeCloseTo(2);
   });
 
@@ -52,6 +52,6 @@ describe("ShiftClipsCommand", () => {
     const clips = [clip("a", "t1", 0, 2), clip("b", "t1", 2)];
     const json = new ShiftClipsCommand("t1", 2, 0.5, "a", clips).toJSON();
     expect(json.type).toBe("ShiftClips");
-    expect(json.clipIds).toEqual(["b"]);
+    expect(json.clipIds as string[]).toEqual(["b"]);
   });
 });

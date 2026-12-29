@@ -56,7 +56,14 @@ fn decode(line: &[u8], token: &str) -> Option<Call> {
         || !call.arguments.is_object()
         || !matches!(
             call.name.as_str(),
-            "project_get_state" | "timeline_get" | "vv_add_dialogue" | "vv_get_job"
+            "project_get_state"
+                | "timeline_get"
+                | "vv_add_dialogue"
+                | "vv_update_dialogue"
+                | "vv_get_job"
+                | "timeline_move_clip"
+                | "timeline_trim_clip"
+                | "timeline_split_clip"
         )
     {
         return None;
