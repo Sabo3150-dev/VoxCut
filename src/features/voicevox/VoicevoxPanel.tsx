@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Play, RefreshCw, UserRound, Volume2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import type { Clip } from "@/types";
-import { EditorConnection } from "@/features/mcp/EditorConnection";
 import { getPlaybackClock } from "@/core/playback";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useVoicevoxDraftStore } from "./draft";
@@ -248,7 +247,6 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
         ))}
       </fieldset>
       {error && <p role="alert" className="text-red-400">{error}</p>}
-      {!clip && <EditorConnection />}
     </section>
   );
 }
