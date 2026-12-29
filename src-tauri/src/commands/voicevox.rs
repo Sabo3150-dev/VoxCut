@@ -119,31 +119,43 @@ fn estimate_query_duration(query: &Value) -> f64 {
         Some(o) => o,
         None => return 0.0,
     };
+    let number = |value: &Value, camel: &str, snake: &str| {
+        value
+            .get(camel)
+            .or_else(|| value.get(snake))
+            .and_then(Value::as_f64)
+    };
     let mut total = 0.0_f64;
-    let pre = obj.get("prePhonemeLength").and_then(Value::as_f64).unwrap_or(0.0);
-    let post = obj.get("postPhonemeLength").and_then(Value::as_f64).unwrap_or(0.0);
+    let pre = number(query, "prePhonemeLength", "pre_phoneme_length").unwrap_or(0.0);
+    let post = number(query, "postPhonemeLength", "post_phoneme_length").unwrap_or(0.0);
     total += pre + post;
     let add_mora = |mora: &Value, total: &mut f64| {
-        if let Some(v) = mora.get("vowelLength").and_then(Value::as_f64) {
+        if let Some(v) = number(mora, "vowelLength", "vowel_length") {
             *total += v;
         }
-        if let Some(c) = mora.get("consonantLength").and_then(Value::as_f64) {
+        if let Some(c) = number(mora, "consonantLength", "consonant_length") {
             *total += c;
         }
     };
-    if let Some(phrases) = obj.get("accentPhrases").and_then(Value::as_array) {
+    let phrases = obj
+        .get("accentPhrases")
+        .or_else(|| obj.get("accent_phrases"))
+        .and_then(Value::as_array);
+    if let Some(phrases) = phrases {
         for phrase in phrases {
             if let Some(moras) = phrase.get("moras").and_then(Value::as_array) {
                 for mora in moras {
                     add_mora(mora, &mut total);
                 }
             }
-            if let Some(pause) = phrase.get("pauseMora") {
-                add_mora(pause, &mut total);
+            if let Some(pause) = phrase.get("pauseMora").or_else(|| phrase.get("pause_mora")) {
+                if !pause.is_null() {
+                    add_mora(pause, &mut total);
+                }
             }
         }
     }
-    let speed = obj.get("speedScale").and_then(Value::as_f64).unwrap_or(1.0);
+    let speed = number(query, "speedScale", "speed_scale").unwrap_or(1.0);
     if speed > 0.0 {
         total / speed
     } else {
@@ -385,7 +397,26 @@ pub fn voicevox_gc(app: AppHandle, keep: Vec<String>) -> Result<GcResult, String
 
 #[cfg(test)]
 mod tests {
-    use super::wav_duration;
+    use super::{estimate_query_duration, wav_duration};
+    use serde_json::json;
+
+    #[test]
+    fn estimates_duration_from_voicevox_snake_case_query_fields() {
+        let query = json!({
+            "accent_phrases": [{
+                "moras": [
+                    { "vowel_length": 0.3, "consonant_length": 0.1 },
+                    { "vowel_length": 0.2, "consonant_length": null }
+                ],
+                "pause_mora": { "vowel_length": 0.4, "consonant_length": 0.05 }
+            }],
+            "speedScale": 2.0,
+            "prePhonemeLength": 0.1,
+            "postPhonemeLength": 0.2
+        });
+
+        assert!((estimate_query_duration(&query) - 0.675).abs() < 1e-9);
+    }
 
     #[test]
     fn reads_pcm_duration_and_rejects_truncated_audio() {
