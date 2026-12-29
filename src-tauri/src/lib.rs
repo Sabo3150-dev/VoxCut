@@ -769,6 +769,7 @@ pub fn run() {
             voicevox_preview,
             voicevox_generate,
             voicevox_discard,
+            voicevox_gc,
             decode_frames_streaming,
             stream_timeline_frames_binary,
             release_video_decoder,

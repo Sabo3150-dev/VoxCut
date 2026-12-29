@@ -1968,6 +1968,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         );
       } catch {}
       set({ isDirty: false });
+      // Reclaim generated VOICEVOX WAVs that no saved asset references. Runs
+      // only after a verified save, so the just-persisted media list is the
+      // authoritative "keep" set and no file still reachable by undo is lost.
+      try {
+        const { collectUnusedVoicevoxAudio } =
+          await import("@/features/voicevox/gc");
+        void collectUnusedVoicevoxAudio(snapshot.mediaAssets);
+      } catch {}
     }
     const currentProjectId = get().project?.id;
     if (currentProjectId) {

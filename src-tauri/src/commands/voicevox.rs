@@ -231,6 +231,73 @@ pub fn voicevox_discard(app: AppHandle, id: String) -> Result<(), String> {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcResult {
+    removed: usize,
+    freed_bytes: u64,
+}
+
+/// Delete generated VOICEVOX WAVs that no live clip references.
+///
+/// `keep` is the set of audio ids (the uuid filename without extension) that
+/// are still used by a clip. Any other `<uuid>.wav` in the voicevox directory
+/// is removed. Files whose name is not a valid uuid are left untouched, and a
+/// missing directory is treated as "nothing to collect".
+#[tauri::command]
+pub fn voicevox_gc(app: AppHandle, keep: Vec<String>) -> Result<GcResult, String> {
+    let keep: std::collections::HashSet<String> = keep
+        .iter()
+        .filter_map(|id| uuid::Uuid::parse_str(id).ok())
+        .map(|id| id.to_string())
+        .collect();
+
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| "voicevox_save_failed")?
+        .join("voicevox");
+
+    let entries = match std::fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(GcResult {
+                removed: 0,
+                freed_bytes: 0,
+            });
+        }
+        Err(_) => return Err("voicevox_gc_failed".into()),
+    };
+
+    let mut removed = 0usize;
+    let mut freed_bytes = 0u64;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("wav") {
+            continue;
+        }
+        let stem = match path.file_stem().and_then(|stem| stem.to_str()) {
+            Some(stem) => stem,
+            None => continue,
+        };
+        // Only touch files whose name is a uuid we could have generated, and
+        // that no live clip still references.
+        if uuid::Uuid::parse_str(stem).is_err() || keep.contains(stem) {
+            continue;
+        }
+        let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        if std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+            freed_bytes += size;
+        }
+    }
+
+    Ok(GcResult {
+        removed,
+        freed_bytes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::wav_duration;
