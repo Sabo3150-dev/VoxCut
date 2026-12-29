@@ -735,7 +735,7 @@
   "voicevox.accentPhrase": "Phrase {n}",
   "voicevox.accentHigh": "{{mora}}: high",
   "voicevox.accentLow": "{{mora}}: low",
-  "voicevox.accentEdit": "Edit accent",
+  "voicevox.accentEdit": "Reading & accent",
   "voicevox.accentReading": "Reading (katakana)",
   "voicevox.accentMerge": "Merge phrases",
   "voicevox.accentSplit": "Split phrase",

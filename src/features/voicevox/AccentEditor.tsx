@@ -173,7 +173,7 @@ export function AccentEditor({
 
   return (
     <div className="rounded-md border border-border-default bg-surface-elevated p-3">
-      <div className="flex items-start gap-1 overflow-x-auto pt-2" data-testid="accent-editor">
+      <div className="flex items-start gap-1 overflow-x-auto pt-5" data-testid="accent-editor">
         {phrases.map((phrase, pi) => (
           <div key={pi} className="flex items-start">
             {pi > 0 && (
@@ -204,7 +204,7 @@ export function AccentEditor({
                       >
                         <span className="relative" style={{ width: 28 }}>
                           {isNucleus && (
-                            <span className="absolute -top-4 left-0 right-0 text-center text-[10px] text-accent-primary">
+                            <span className="absolute -top-4 left-0 right-0 z-10 text-center text-[10px] text-accent-primary">
                               ●
                             </span>
                           )}

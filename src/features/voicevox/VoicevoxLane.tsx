@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { Check, Loader2, Music2, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { pixelToTime, timeToPixel } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -7,7 +7,6 @@ import type { Track } from "@/types";
 import { useVoicevoxDraftStore, type DialogueEdit } from "./draft";
 import { enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, loadAudioQuery, speakerIconUrl, speechErrorKey } from "./voicevox";
 import { useSettingsStore } from "@/store/settingsStore";
-import { AccentEditor, type AccentPhrase } from "./AccentEditor";
 
 type Preset = NonNullable<Track["voicevoxPreset"]>;
 
@@ -45,8 +44,6 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
   const { t } = useI18n();
   const [text, setText] = useState(edit.text);
   const [queryDuration, setQueryDuration] = useState<number | null>(null);
-  const [accentPhrases, setAccentPhrases] = useState<AccentPhrase[] | null>(null);
-  const [showAccent, setShowAccent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -78,11 +75,9 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void loadAudioQuery({ ...preset, text: value })
-        .then(({ duration, query }) => {
+        .then(({ duration }) => {
           if (cancelled) return;
           if (Number.isFinite(duration) && duration > 0) setQueryDuration(duration);
-          const phrases = query?.accentPhrases ?? query?.accent_phrases;
-          if (Array.isArray(phrases)) setAccentPhrases(phrases as AccentPhrase[]);
         })
         .catch(() => {
           // VOICEVOX may be starting or offline. Keep the immediate estimate.
@@ -119,8 +114,11 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
       setError("");
       const current = () => useVoicevoxDraftStore.getState().edit === edit;
       try {
+        const keepAccent = value === edit.original.voicevox?.text
+          ? edit.original.voicevox?.accentPhrases
+          : undefined;
         await generateSpeechClip(
-          { ...preset, text: value, accentPhrases: accentPhrases ?? undefined },
+          { ...preset, text: value, accentPhrases: keepAccent },
           edit.original,
           current,
           edit,
@@ -211,14 +209,6 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
           readOnly={busy}
           onChange={(event) => { setText(event.target.value); setError(""); }}
         />
-        <button type="button"
-          className={`rounded p-1 hover:bg-surface-hover disabled:opacity-40 ${showAccent ? "text-accent-primary" : ""}`}
-          disabled={!accentPhrases}
-          aria-label={t("voicevox.accentEdit")}
-          title={t("voicevox.accentEdit")}
-          onClick={() => setShowAccent((v) => !v)}>
-          <Music2 size={14} />
-        </button>
         <button type="button" className="rounded bg-accent-primary p-1 text-white disabled:opacity-50" disabled={!text.trim() || busy}
           aria-label={t(busy ? "properties.tts.synthesizing" : edit.original ? "voicevox.regenerate" : "voicevox.add")}
           onClick={() => void submit()}>
@@ -226,14 +216,6 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
         </button>
         <button type="button" className="rounded p-1 hover:bg-surface-hover" aria-label={t("common.actions.cancel")} onClick={close}><X size={14} /></button>
         {error && <p className="absolute left-0 bottom-full w-full rounded bg-surface-raised px-2 py-1 text-amber-400 shadow-lg" role="alert">{error}</p>}
-        {showAccent && accentPhrases && (
-          <div
-            className="pointer-events-auto absolute left-0 top-full z-[46] mt-1 w-max max-w-[520px] shadow-lg"
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <AccentEditor phrases={accentPhrases} styleId={preset.styleId} onChange={setAccentPhrases} />
-          </div>
-        )}
       </div>
     </div>
   );

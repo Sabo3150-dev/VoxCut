@@ -735,7 +735,7 @@
   "voicevox.accentPhrase": "文節{n}",
   "voicevox.accentHigh": "{{mora}}: 高",
   "voicevox.accentLow": "{{mora}}: 低",
-  "voicevox.accentEdit": "アクセント編集",
+  "voicevox.accentEdit": "読み・アクセント",
   "voicevox.accentReading": "読み（カタカナ）",
   "voicevox.accentMerge": "文節を結合",
   "voicevox.accentSplit": "文節を分割",

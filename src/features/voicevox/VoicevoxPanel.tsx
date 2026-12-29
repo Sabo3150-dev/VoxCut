@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Play, RefreshCw, UserRound, Volume2 } from "lucide-react";
+import { ChevronDown, Mic, Play, RefreshCw, UserRound, Volume2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import type { Clip } from "@/types";
 import { getPlaybackClock } from "@/core/playback";
@@ -7,6 +7,7 @@ import { useTimelineStore } from "@/store/timelineStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useVoicevoxDraftStore } from "./draft";
 import { speechErrorKey, addSpeechTrack, estimateSpeechDuration, generateSpeechClip, loadAudioQuery, loadSpeakerIcons, loadSpeakers, previewSpeech, speakerIconUrl, type Speaker, type SpeakerIcon, type VoicevoxSpeech } from "./voicevox";
+import { AccentEditor, type AccentPhrase } from "./AccentEditor";
 
 export function VoicevoxPanel({ clip }: { clip?: Clip }) {
   const { t } = useI18n();
@@ -17,6 +18,15 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
   const [speed, setSpeed] = useState(saved?.speed ?? 1);
   const [pitch, setPitch] = useState(saved?.pitch ?? 0);
   const [intonation, setIntonation] = useState(saved?.intonation ?? 1);
+  const [accentPhrases, setAccentPhrases] = useState<AccentPhrase[] | null>(
+    Array.isArray(saved?.accentPhrases) ? saved.accentPhrases as AccentPhrase[] : null,
+  );
+  const accentIdentityRef = useRef(
+    Array.isArray(saved?.accentPhrases)
+      ? `${saved?.text ?? ""}\u0000${saved?.speakerUuid ?? ""}\u0000${saved?.styleId ?? -1}`
+      : "",
+  );
+  const [showAccent, setShowAccent] = useState(false);
   const clipInterval = useSettingsStore((state) => state.voicevoxClipInterval);
   const setClipInterval = useSettingsStore((state) => state.setVoicevoxClipInterval);
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
@@ -83,30 +93,69 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
   }, [text, speed, clip?.id, clip?.startTime, clip?.trackId, draftOwner, saved?.text, saved?.speed, t]);
 
   // Character-count estimate underestimates (kanji are several mora, pauses are
-  // not counted). When typing pauses, ask VOICEVOX's audio_query for the real
-  // mora-based length and correct the draft width. Debounced so each keystroke
-  // doesn't hit the engine; cancelled if the text/voice changes meanwhile.
+  // not counted). When typing pauses, audio_query corrects the draft width. For
+  // a selected VV clip it also supplies the reading/accent data shown here.
   useEffect(() => {
     const value = text.trim();
     if (!value || !speaker || !style || status !== "ready") return;
-    if (saved && value === saved.text && speed === saved.speed) return;
+
+    const identity = `${value}\u0000${speakerUuid}\u0000${styleId}`;
+    const sameVoice = Boolean(
+      saved && value === saved.text && speakerUuid === saved.speakerUuid && styleId === saved.styleId,
+    );
+    const preserveSavedAccent = Boolean(sameVoice && Array.isArray(saved?.accentPhrases));
+    if (preserveSavedAccent) {
+      accentIdentityRef.current = identity;
+      setAccentPhrases(saved!.accentPhrases as AccentPhrase[]);
+    } else if (clip && accentIdentityRef.current !== identity) {
+      // Do not let accents from the old text/style reach regeneration while a
+      // new query is in flight. Repeated effects for the same query keep the
+      // result visible instead of flashing back to loading.
+      accentIdentityRef.current = identity;
+      setAccentPhrases(null);
+    }
+
+    const durationUnchanged = Boolean(saved && value === saved.text && speed === saved.speed);
+    const needsAccent = Boolean(clip && !preserveSavedAccent);
+    if (durationUnchanged && !needsAccent) return;
+
     let cancelled = false;
     const timer = setTimeout(() => {
       loadAudioQuery({ text: value, speakerUuid, speakerName: speaker.name, styleId, styleName: style.name, speed, pitch, intonation })
-        .then(({ duration }) => {
-          if (cancelled || !duration) return;
+        .then(({ duration, query }) => {
+          if (cancelled) return;
+          if (needsAccent && accentIdentityRef.current === identity) {
+            const phrases = query?.accentPhrases ?? query?.accent_phrases;
+            if (Array.isArray(phrases)) setAccentPhrases(phrases as AccentPhrase[]);
+          }
+          if (!duration || durationUnchanged) return;
           const draft = useVoicevoxDraftStore.getState().draft;
           if (draft?.owner !== draftOwner) return;
           useVoicevoxDraftStore.getState().show({ ...draft, duration, label: `${t("voicevox.estimate")} ${duration.toFixed(1)} s` });
         })
-        .catch(() => { /* keep the character-count estimate on failure */ });
+        .catch(() => { /* keep the local estimate and previous saved accent */ });
     }, 300);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [text, speed, speakerUuid, styleId, status, draftOwner, saved?.text, saved?.speed, t]);
+  }, [
+    text, speed, pitch, intonation, speakerUuid, styleId, status, clip?.id,
+    draftOwner, saved?.text, saved?.speed, saved?.speakerUuid, saved?.styleId,
+    saved?.accentPhrases, speaker?.name, style?.name, t,
+  ]);
 
   function speech(sample = false): VoicevoxSpeech | null {
     if (!speaker || !style || (!sample && !text.trim())) return null;
-    return { text: text.trim() || "こんにちは。", speakerUuid, speakerName: speaker.name, styleId, styleName: style.name, speed, pitch, intonation, icon: icon ?? undefined };
+    return {
+      text: text.trim() || "こんにちは。",
+      speakerUuid,
+      speakerName: speaker.name,
+      styleId,
+      styleName: style.name,
+      speed,
+      pitch,
+      intonation,
+      icon: icon ?? undefined,
+      accentPhrases: clip && accentPhrases ? accentPhrases : undefined,
+    };
   }
 
   const reportError = (reason: unknown) => {
@@ -221,6 +270,28 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
             className={`${selectClass} resize-y mt-1`}
           />
         </label>
+        {clip && (
+          <div className="min-w-0 overflow-hidden rounded border border-border-default bg-surface-raised/30">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between px-2 py-1.5 text-left text-text-primary hover:bg-surface-hover"
+              aria-expanded={showAccent}
+              onClick={() => setShowAccent((value) => !value)}
+            >
+              <span>{t("voicevox.accentEdit")}</span>
+              <ChevronDown size={14} className={`transition-transform ${showAccent ? "rotate-180" : ""}`} />
+            </button>
+            {showAccent && (
+              <div className="min-w-0 border-t border-border-default p-1">
+                {accentPhrases ? (
+                  <AccentEditor phrases={accentPhrases} styleId={styleId} onChange={setAccentPhrases} />
+                ) : (
+                  <p className="px-2 py-3 text-center text-text-muted">{t("voicevox.connecting")}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         <p className="text-text-muted tabular-nums">{t("voicevox.estimate")} {estimateSpeechDuration(text, speed).toFixed(1)} s</p>
         <label className="flex items-center justify-between gap-2 text-text-muted">
           <span>{t("voicevox.clipInterval")}</span>
