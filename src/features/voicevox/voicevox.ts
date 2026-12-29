@@ -155,10 +155,14 @@ export async function generateSpeechClip(
   if (targetId && !timeline.tracks.some((item) => item.id === targetId && item.type === "audio" && !item.locked)) {
     return reject("voicevox_clip_changed");
   }
+  // Re-editing an existing clip with ripple on will push downstream clips out
+  // of the way, so a longer take overlapping them is fine — skip the free-space
+  // check in that case. New clips (and ripple-off re-edits) still require space.
+  const rippleResize = Boolean(original) && timeline.rippleEditEnabled;
   const availableTrack = timeline.tracks.find((track) =>
     track.type === "audio" && !track.locked &&
     (original || track.voicevoxPreset) && (!targetId || track.id === targetId) &&
-    isFree(track.id, timeline.clips, startTime, audio.duration, original?.id));
+    (rippleResize || isFree(track.id, timeline.clips, startTime, audio.duration, original?.id)));
   if (targetId && !availableTrack) return reject("voicevox_overlap");
 
   const name = `${speech.speakerName} · ${speech.text.trim()}`;
