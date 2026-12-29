@@ -5,7 +5,7 @@ import { pixelToTime, timeToPixel } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import type { Track } from "@/types";
 import { useVoicevoxDraftStore, type DialogueEdit } from "./draft";
-import { enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
+import { enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, loadAudioQuery, speakerIconUrl, speechErrorKey } from "./voicevox";
 import { useSettingsStore } from "@/store/settingsStore";
 
 type Preset = NonNullable<Track["voicevoxPreset"]>;
@@ -43,6 +43,7 @@ export function VoicevoxLane({ track, preset, pixelsPerSecond }: { track: Track;
 function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; preset: Preset; pixelsPerSecond: number }) {
   const { t } = useI18n();
   const [text, setText] = useState(edit.text);
+  const [queryDuration, setQueryDuration] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -62,6 +63,44 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
   useEffect(() => {
     if (loadRevision !== openedRevision.current) useVoicevoxDraftStore.getState().close(edit);
   }, [edit, loadRevision]);
+
+  // Keep keystrokes instant with the local estimate, then replace it with the
+  // engine's mora/phoneme/pause-aware duration once typing pauses. Tauri invoke
+  // cannot be aborted, so ignore stale replies with the effect-local flag.
+  useEffect(() => {
+    const value = text.trim();
+    setQueryDuration(null);
+    if (!value) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void loadAudioQuery({ ...preset, text: value })
+        .then(({ duration }) => {
+          if (!cancelled && Number.isFinite(duration) && duration > 0) {
+            setQueryDuration(duration);
+          }
+        })
+        .catch(() => {
+          // VOICEVOX may be starting or offline. Keep the immediate estimate.
+        });
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    text,
+    preset.speakerUuid,
+    preset.speakerName,
+    preset.styleId,
+    preset.styleName,
+    preset.speed,
+    preset.pitch,
+    preset.intonation,
+  ]);
+
+  const duration = queryDuration ?? estimateSpeechDuration(text, preset.speed);
 
   async function submit() {
     const value = text.trim();
@@ -117,12 +156,11 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
         }
         setError(t(speechErrorKey(reason)));
       });
-    const nextStart = edit.startTime + estimateSpeechDuration(value, preset.speed) + clipInterval;
+    const nextStart = edit.startTime + duration + clipInterval;
     useVoicevoxDraftStore.getState().open({ trackId: edit.trackId, startTime: nextStart, text: "" });
   }
 
   const left = timeToPixel(edit.startTime, pixelsPerSecond);
-  const duration = estimateSpeechDuration(text, preset.speed);
   const width = timeToPixel(edit.startTime + duration, pixelsPerSecond) - left;
   const icon = speakerIconUrl(preset.icon);
   const formLeft = Math.max(scrollLeft, Math.min(left, scrollLeft + viewportWidth - 330));
@@ -145,7 +183,7 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="absolute inset-y-0 rounded border-2 border-dashed border-accent-primary bg-accent-primary/20" style={{ left, width: Math.max(2, width) }} />
+      <div data-testid="voicevox-live-estimate" className="absolute inset-y-0 rounded border-2 border-dashed border-accent-primary bg-accent-primary/20" style={{ left, width: Math.max(2, width) }} />
       <div
         className="pointer-events-auto absolute top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md border border-accent-primary bg-surface-raised px-1 py-0.5 text-xs text-text-primary shadow-lg"
         style={{ left: formLeft, width: Math.min(330, viewportWidth || 330) }}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { Track } from "@/components/editor/timeline/Track";
 import { useTimelineStore } from "@/store/timelineStore";
@@ -35,6 +35,7 @@ describe("VV dialogue on a timeline row", () => {
     useVoicevoxDraftStore.setState({ edit: null });
   });
   afterEach(() => {
+    vi.useRealTimers();
     useVoicevoxDraftStore.setState({ edit: null });
     useHistoryStore.getState().clear();
   });
@@ -55,6 +56,82 @@ describe("VV dialogue on a timeline row", () => {
       }]),
     );
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "voicevox_generate")).toHaveLength(1);
+  });
+
+  it("refines the live width with VOICEVOX audio_query after typing pauses", async () => {
+    const { container } = render(<Track track={track} clips={[]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-track-id]")!, { clientX: 0 });
+    const input = screen.getByRole("textbox");
+    const preview = screen.getByTestId("voicevox-live-estimate");
+
+    fireEvent.change(input, { target: { value: "漢字文" } });
+    expect(preview).toHaveStyle({ width: "70px" });
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "voicevox_audio_query",
+        expect.objectContaining({ request: expect.objectContaining({ text: "漢字文" }) }),
+      ),
+    );
+    await waitFor(() => expect(preview).toHaveStyle({ width: "175px" }));
+  });
+
+  it("waits 150ms after the last keystroke before querying", async () => {
+    vi.useFakeTimers();
+    const { container } = render(<Track track={track} clips={[]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-track-id]")!, { clientX: 0 });
+    const input = screen.getByRole("textbox");
+
+    fireEvent.change(input, { target: { value: "一" } });
+    await act(async () => vi.advanceTimersByTime(149));
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "voicevox_audio_query")).toHaveLength(0);
+
+    fireEvent.change(input, { target: { value: "二つ" } });
+    await act(async () => vi.advanceTimersByTime(149));
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "voicevox_audio_query")).toHaveLength(0);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "voicevox_audio_query")).toHaveLength(1);
+  });
+
+  it("keeps the immediate estimate when audio_query fails", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("voicevox_connection");
+    const { container } = render(<Track track={track} clips={[]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-track-id]")!, { clientX: 0 });
+    const input = screen.getByRole("textbox");
+    const preview = screen.getByTestId("voicevox-live-estimate");
+
+    fireEvent.change(input, { target: { value: "漢字文" } });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("voicevox_audio_query", expect.anything()));
+    expect(preview).toHaveStyle({ width: "70px" });
+  });
+
+  it("ignores an old audio_query reply after the text changes", async () => {
+    let resolveFirst!: (value: { duration: number; query: {} }) => void;
+    let resolveSecond!: (value: { duration: number; query: {} }) => void;
+    let queryCount = 0;
+    vi.mocked(invoke).mockImplementation((command) => {
+      if (command !== "voicevox_audio_query") return Promise.resolve(audio) as never;
+      queryCount += 1;
+      return new Promise((resolve) => {
+        if (queryCount === 1) resolveFirst = resolve;
+        else resolveSecond = resolve;
+      }) as never;
+    });
+
+    const { container } = render(<Track track={track} clips={[]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-track-id]")!, { clientX: 0 });
+    const input = screen.getByRole("textbox");
+    const preview = screen.getByTestId("voicevox-live-estimate");
+
+    fireEvent.change(input, { target: { value: "一" } });
+    await waitFor(() => expect(queryCount).toBe(1));
+    fireEvent.change(input, { target: { value: "二つ" } });
+    await waitFor(() => expect(queryCount).toBe(2));
+
+    await act(async () => resolveSecond({ duration: 2, query: {} }));
+    expect(preview).toHaveStyle({ width: "200px" });
+    await act(async () => resolveFirst({ duration: 1, query: {} }));
+    expect(preview).toHaveStyle({ width: "200px" });
   });
 
   it("reopens an empty editor after a new line so the next can be typed while synthesizing", async () => {
