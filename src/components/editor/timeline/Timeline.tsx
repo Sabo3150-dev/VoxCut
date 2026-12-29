@@ -125,6 +125,11 @@ export const Timeline: React.FC = () => {
   const rulerDragRef = useRef<React.PointerEventHandler<HTMLDivElement> | null>(null);
   const initialFitRevisionRef = useRef<number | null>(null);
   const wasPlayingRef = useRef(false);
+  // Drag a rubber-band rectangle over empty timeline space to select clips it
+  // touches. null when no marquee is active. Coordinates are container-relative.
+  const marqueeRef = useRef<{ pointerId: number; startX: number; startY: number; additive: boolean; base: string[]; moved: boolean } | null>(null);
+  const marqueeDraggedRef = useRef(false);
+  const [marqueeRect, setMarqueeRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const runtime = useRenderRuntime();
   const isProgramPreviewActive = previewMode === "program";
   const hasTimelineContent = hasClips || tracks.length > 0;
@@ -708,6 +713,9 @@ export const Timeline: React.FC = () => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (target.closest('[data-timeline-interactive="true"]')) return;
+      // Keep the current selection when starting an additive marquee (modifier
+      // held); the marquee itself rebuilds the set from this base.
+      if (event.shiftKey || event.metaKey || event.ctrlKey) return;
       useUIStore.getState().clearSelection();
     },
     [dragState],
@@ -766,6 +774,100 @@ export const Timeline: React.FC = () => {
     }
   }, []);
 
+  // ── Rubber-band (marquee) selection ─────────────────────────────────────────
+  const handleMarqueeDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || event.pointerType !== "mouse") return;
+      const container = containerRef.current;
+      if (!container) return;
+      const target = event.target as HTMLElement | null;
+      // Only start on empty track space: skip clips, the ruler/header and any
+      // interactive control so clicking/dragging those keeps working.
+      if (!target || target.closest('[data-timeline-interactive="true"], [data-clip-id], [data-timeline-ruler-header="true"], .panel-head, button, input')) return;
+      const rect = container.getBoundingClientRect();
+      const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+      marqueeRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX - rect.left + container.scrollLeft,
+        startY: event.clientY - rect.top + container.scrollTop,
+        additive,
+        base: additive ? [...useUIStore.getState().selectedClipIds] : [],
+        moved: false,
+      };
+      container.setPointerCapture(event.pointerId);
+    },
+    [],
+  );
+
+  const handleMarqueeMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const m = marqueeRef.current;
+      const container = containerRef.current;
+      if (!m || !container || event.pointerId !== m.pointerId) return;
+      const rect = container.getBoundingClientRect();
+      const curX = event.clientX - rect.left + container.scrollLeft;
+      const curY = event.clientY - rect.top + container.scrollTop;
+      if (!m.moved && Math.abs(curX - m.startX) < 4 && Math.abs(curY - m.startY) < 4) return;
+      m.moved = true;
+      const left = Math.min(m.startX, curX);
+      const top = Math.min(m.startY, curY);
+      const width = Math.abs(curX - m.startX);
+      const height = Math.abs(curY - m.startY);
+      setMarqueeRect({ left, top, width, height });
+      // Hit-test clips in viewport space (scroll-safe via getBoundingClientRect).
+      const boxLeft = Math.min(event.clientX, rect.left + m.startX - container.scrollLeft);
+      const boxRight = Math.max(event.clientX, rect.left + m.startX - container.scrollLeft);
+      const boxTop = Math.min(event.clientY, rect.top + m.startY - container.scrollTop);
+      const boxBottom = Math.max(event.clientY, rect.top + m.startY - container.scrollTop);
+      const hits: string[] = [];
+      container.querySelectorAll<HTMLElement>("[data-clip-id]").forEach((el) => {
+        const id = el.dataset.clipId;
+        if (!id) return;
+        const r = el.getBoundingClientRect();
+        if (r.right >= boxLeft && r.left <= boxRight && r.bottom >= boxTop && r.top <= boxBottom) hits.push(id);
+      });
+      const next = m.additive ? Array.from(new Set([...m.base, ...hits])) : hits;
+      useUIStore.getState().setSelectedClips(next);
+    },
+    [],
+  );
+
+  const endMarquee = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const m = marqueeRef.current;
+    const container = containerRef.current;
+    if (!m || event.pointerId !== m.pointerId) return;
+    marqueeRef.current = null;
+    setMarqueeRect(null);
+    // If the user actually dragged, swallow the click that follows so the empty
+    // -space seek handler doesn't clear the selection we just built.
+    if (m.moved) marqueeDraggedRef.current = true;
+    if (container?.hasPointerCapture(event.pointerId)) container.releasePointerCapture(event.pointerId);
+  }, []);
+
+  const handleContainerPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button === 1) { handleWheelPanDown(event); return; }
+      handleMarqueeDown(event);
+    },
+    [handleWheelPanDown, handleMarqueeDown],
+  );
+
+  const handleContainerPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (wheelPanRef.current) { handleWheelPanMove(event); return; }
+      if (marqueeRef.current) handleMarqueeMove(event);
+    },
+    [handleWheelPanMove, handleMarqueeMove],
+  );
+
+  const handleContainerPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      endWheelPan(event);
+      endMarquee(event);
+    },
+    [endWheelPan, endMarquee],
+  );
+
   // A source preview can leave the shared playback clock with a duration,
   // but that is not timeline content. Keep the empty timeline on its own
   // canonical ruler range so the ruler/zoom never inherit source duration.
@@ -795,6 +897,8 @@ export const Timeline: React.FC = () => {
 
   const seekFromPointer = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
+      // A marquee drag just finished: keep its selection, skip the seek/clear.
+      if (marqueeDraggedRef.current) { marqueeDraggedRef.current = false; return; }
       const target = event.target as HTMLElement;
       if (target.closest('[data-timeline-interactive="true"]')) return;
       // Don't seek when clicking on track labels (sticky left column)
@@ -958,10 +1062,10 @@ export const Timeline: React.FC = () => {
           ref={containerRef}
           onScroll={handleScroll}
           onPointerDownCapture={handleTimelinePointerDownCapture}
-          onPointerDown={handleWheelPanDown}
-          onPointerMove={handleWheelPanMove}
-          onPointerUp={endWheelPan}
-          onPointerCancel={endWheelPan}
+          onPointerDown={handleContainerPointerDown}
+          onPointerMove={handleContainerPointerMove}
+          onPointerUp={handleContainerPointerUp}
+          onPointerCancel={handleContainerPointerUp}
           onClick={seekFromPointer}
           onContextMenu={handleTimelineContextMenu}
           id="timeline-tracks-container"
@@ -983,6 +1087,19 @@ export const Timeline: React.FC = () => {
             rowGap: 0,
           }}
         >
+          {/* ── Rubber-band selection rectangle ─────────────────────── */}
+          {marqueeRect && (
+            <div
+              className="pointer-events-none absolute z-40 rounded-sm border border-accent-primary bg-accent-primary/15"
+              style={{
+                left: marqueeRect.left,
+                top: marqueeRect.top,
+                width: marqueeRect.width,
+                height: marqueeRect.height,
+              }}
+            />
+          )}
+
           {/* ── Row 1: Header + Ruler (both sticky top) ──────────────── */}
           {hasClips && (
             <div

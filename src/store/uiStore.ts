@@ -98,6 +98,7 @@ interface UIStore {
 
   selectClip: (clipId: string | null) => void;
   toggleClipSelection: (clipId: string) => void;
+  setSelectedClips: (clipIds: string[]) => void;
   selectAllClipsInTrack: (trackId: string) => void;
   selectGap: (gapId: string | null) => void;
   selectTransition: (transitionId: string | null) => void;
@@ -211,6 +212,14 @@ export const useUIStore = create<UIStore>((set, get) => ({
         selectedTransitionId: null,
         selectedGapId: null, // TL-07 fix: Clear gap selection when toggling clip selection
       };
+    });
+  },
+
+  setSelectedClips: (clipIds) => {
+    set({
+      selectedClipIds: clipIds,
+      selectedGapId: null,
+      selectedTransitionId: null,
     });
   },
 
