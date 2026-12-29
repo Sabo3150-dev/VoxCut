@@ -148,6 +148,36 @@ describe("VV dialogue on a timeline row", () => {
     await waitFor(() => expect(useTimelineStore.getState().clips).toHaveLength(1));
   });
 
+  it("opens accent editing from VOICEVOX snake_case accent_phrases", async () => {
+    const speech: VoicevoxSpeech = { ...preset, text: "きょうは" };
+    const clip = await generateSpeechClip(speech);
+    vi.mocked(invoke).mockImplementation((command) => {
+      if (command === "voicevox_audio_query") {
+        return Promise.resolve({
+          duration: 1.2,
+          query: {
+            accent_phrases: [{
+              accent: 1,
+              moras: [
+                { text: "キョ", vowel: "o", vowel_length: 0.1, pitch: 5 },
+                { text: "ウ", vowel: "u", vowel_length: 0.1, pitch: 5 },
+                { text: "ワ", vowel: "a", vowel_length: 0.1, pitch: 5 },
+              ],
+            }],
+          },
+        }) as never;
+      }
+      return Promise.resolve(audio) as never;
+    });
+
+    const { container } = render(<Track track={track} clips={[clip]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-clip-id]")!);
+    const accentButton = screen.getByRole("button", { name: "Edit accent" });
+    await waitFor(() => expect(accentButton).toBeEnabled());
+    fireEvent.click(accentButton);
+    expect(screen.getByTestId("accent-editor")).toBeInTheDocument();
+  });
+
   it("opens the actual clip text on double-click and keeps the original on Escape", async () => {
     const speech: VoicevoxSpeech = { ...preset, text: "最初のセリフ" };
     const clip = await generateSpeechClip(speech);

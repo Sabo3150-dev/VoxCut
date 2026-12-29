@@ -218,7 +218,7 @@ async fn synthesize(request: SpeechRequest) -> Result<(Vec<u8>, f64), String> {
     // scales. The engine recomputes phoneme lengths from the given accent.
     if let Some(accent_phrases) = request.accent_phrases.clone() {
         if accent_phrases.is_array() {
-            object.insert("accentPhrases".into(), accent_phrases);
+            object.insert("accent_phrases".into(), accent_phrases);
         }
     }
     object.insert("speedScale".into(), request.speed.into());

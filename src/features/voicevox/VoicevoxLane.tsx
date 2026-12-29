@@ -81,7 +81,7 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
         .then(({ duration, query }) => {
           if (cancelled) return;
           if (Number.isFinite(duration) && duration > 0) setQueryDuration(duration);
-          const phrases = query?.accentPhrases;
+          const phrases = query?.accentPhrases ?? query?.accent_phrases;
           if (Array.isArray(phrases)) setAccentPhrases(phrases as AccentPhrase[]);
         })
         .catch(() => {
@@ -222,7 +222,10 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
         <button type="button" className="rounded p-1 hover:bg-surface-hover" aria-label={t("common.actions.cancel")} onClick={close}><X size={14} /></button>
         {error && <p className="absolute left-0 bottom-full w-full rounded bg-surface-raised px-2 py-1 text-amber-400 shadow-lg" role="alert">{error}</p>}
         {showAccent && accentPhrases && (
-          <div className="absolute left-0 top-full mt-1 w-max max-w-[520px] shadow-lg">
+          <div
+            className="pointer-events-auto absolute left-0 top-full z-[46] mt-1 w-max max-w-[520px] shadow-lg"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
             <AccentEditor phrases={accentPhrases} onChange={setAccentPhrases} />
           </div>
         )}
