@@ -213,6 +213,27 @@ const ClipInner: React.FC<ClipProps> = ({
   const isDragging = dragState?.isDragging || false;
   const isInvalidPosition = dragState?.isInvalidPosition || false;
   const displayLeft = isDragging ? left + (dragState?.offsetX || 0) : left;
+
+  // Smoothly animate left/width when a clip's own time values change on their
+  // own (e.g. a VOICEVOX re-synthesis resize or a ripple shift of this clip),
+  // so the jump is readable. Keyed on clip.startTime/duration, NOT on pixels,
+  // so zooming (pixelsPerSecond) never animates. Suppressed while this clip is
+  // being dragged or resized, where instant feedback is wanted.
+  const [animateMove, setAnimateMove] = useState(false);
+  const moveKeyRef = useRef<string>(`${clip.startTime}:${clip.duration}`);
+  const animateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const key = `${clip.startTime}:${clip.duration}`;
+    if (moveKeyRef.current === key) return;
+    moveKeyRef.current = key;
+    if (isDragging || isResizing) return;
+    setAnimateMove(true);
+    if (animateTimerRef.current) clearTimeout(animateTimerRef.current);
+    animateTimerRef.current = setTimeout(() => setAnimateMove(false), 200);
+    return () => {
+      if (animateTimerRef.current) clearTimeout(animateTimerRef.current);
+    };
+  }, [clip.startTime, clip.duration, isDragging, isResizing]);
   const trackToneClass =
     trackVisualRole === "a-roll"
       ? "border-accent/70"
@@ -1024,7 +1045,7 @@ const ClipInner: React.FC<ClipProps> = ({
       onPointerCancel={handlePointerCancel}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
-      className={`absolute h-full ${locked ? "cursor-not-allowed" : isDragging ? (isInvalidPosition ? "cursor-not-allowed" : "cursor-grabbing") : "cursor-default"} transition-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none`}
+      className={`absolute h-full ${locked ? "cursor-not-allowed" : isDragging ? (isInvalidPosition ? "cursor-not-allowed" : "cursor-grabbing") : "cursor-default"} ${animateMove ? "transition-[left,width] duration-200 ease-out" : "transition-none"} focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none`}
       style={{
         left: `${displayLeft}px`,
         width: `${width}px`,
