@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { AddClipCommand, AddTrackCommand, UpdateClipCommand } from "@/core/history/commands";
+import { AddClipCommand, AddTrackCommand, ShiftClipsCommand, UpdateClipCommand } from "@/core/history/commands";
 import { getPlaybackClock } from "@/core/playback";
 import { createAudioClip } from "@/lib/timeline/timelineClip";
 import { resolvePrimaryVideoTrackId, TRACK_TYPE_CONFIG } from "@/lib/timeline/trackTypeConfig";
@@ -146,7 +146,28 @@ export async function generateSpeechClip(
   let clip: Clip;
   if (current) {
     const updates: Partial<Clip> = { name, mediaId, audioPath: audio.path, duration: audio.duration, trimIn: 0, trimOut: audio.duration, playbackMapping: { kind: "normal", speed: 1 }, speed: 1, voicevox: speech };
-    history.execute(new UpdateClipCommand(current.id, current, updates));
+    // Re-synthesis can change the take's length. In ripple mode, shift the
+    // clips after it on the same track by that delta so no overlap or gap is
+    // left behind, and bundle it with the update so one Undo reverts both.
+    const durationDelta = audio.duration - current.duration;
+    const rippleOnResynthesis =
+      timeline.rippleEditEnabled && Math.abs(durationDelta) > 1e-6;
+    if (rippleOnResynthesis) {
+      history.beginTransaction("VOICEVOX 再編集");
+      history.execute(new UpdateClipCommand(current.id, current, updates));
+      history.execute(
+        new ShiftClipsCommand(
+          current.trackId,
+          current.startTime + current.duration,
+          durationDelta,
+          current.id,
+          useTimelineStore.getState().clips,
+        ),
+      );
+      history.commitTransaction();
+    } else {
+      history.execute(new UpdateClipCommand(current.id, current, updates));
+    }
     clip = { ...current, ...updates };
     // Drop the previous VOICEVOX asset once no live clip still points at it, so
     // the save-time GC can reclaim its WAV and no stale asset shows as offline.

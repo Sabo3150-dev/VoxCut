@@ -13,6 +13,7 @@ export { TrimClipCommand } from "./TrimClipCommand";
 export { TimelineTrimCommand } from "./TimelineTrimCommand";
 export { SplitClipCommand } from "./SplitClipCommand";
 export { UpdateClipCommand } from "./UpdateClipCommand";
+export { ShiftClipsCommand } from "./ShiftClipsCommand";
 export { AddTrackCommand, DeleteTrackCommand, ToggleTrackPropertyCommand, SetTrackHeightCommand } from "./TrackCommands";
 export { TransformClipCommand } from "./TransformCommand";
 export { InsertGapCommand, RemoveGapCommand, ResizeGapCommand, ToggleGapProtectionCommand } from "./GapCommands";
