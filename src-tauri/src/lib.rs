@@ -766,6 +766,7 @@ pub fn run() {
             voxcut_mcp_reply,
             voicevox_speakers,
             voicevox_speaker_icons,
+            voicevox_audio_query,
             voicevox_preview,
             voicevox_generate,
             voicevox_discard,

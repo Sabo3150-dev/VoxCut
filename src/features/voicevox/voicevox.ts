@@ -20,7 +20,19 @@ export interface VoicevoxSpeech {
   pitch: number;
   intonation: number;
   icon?: string;
+  /** Edited VOICEVOX accent_phrases. When set, overrides engine inference. */
+  accentPhrases?: unknown;
 }
+
+export interface AudioQueryResult {
+  query: Record<string, unknown>;
+  duration: number;
+}
+
+/** Run audio_query only (no synthesis): returns the query (with accentPhrases
+ * for the accent editor) and an estimated spoken length for the width preview. */
+export const loadAudioQuery = (speech: VoicevoxSpeech) =>
+  invoke<AudioQueryResult>("voicevox_audio_query", { request: requestWithAccent(speech) });
 
 export interface Speaker {
   name: string;
@@ -36,6 +48,12 @@ export const loadSpeakerIcons = (speakerUuid: string) =>
   invoke<SpeakerIcon[]>("voicevox_speaker_icons", { speakerUuid });
 
 function request(speech: VoicevoxSpeech) {
+  const { text, styleId, speed, pitch, intonation, accentPhrases } = speech;
+  return { text, styleId, speed, pitch, intonation, accentPhrases: accentPhrases ?? null };
+}
+
+// audio_query only needs text/style/speed; accent is what we are fetching.
+function requestWithAccent(speech: VoicevoxSpeech) {
   const { text, styleId, speed, pitch, intonation } = speech;
   return { text, styleId, speed, pitch, intonation };
 }

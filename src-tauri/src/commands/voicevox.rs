@@ -103,6 +103,52 @@ pub struct SpeechRequest {
     speed: f64,
     pitch: f64,
     intonation: f64,
+    /// Edited VOICEVOX `accent_phrases`. When present, they replace the ones
+    /// the engine infers from the text, so per-mora accent edits are honored.
+    #[serde(default)]
+    accent_phrases: Option<Value>,
+}
+
+/// Estimate spoken length (seconds) from an audio_query JSON, including mora
+/// vowel/consonant lengths, inter-phrase pauses and the leading/trailing
+/// silence, divided by speedScale. Used for the live width preview so the
+/// estimate tracks real mora counts (kanji expand to several mora) instead of
+/// a raw character count.
+fn estimate_query_duration(query: &Value) -> f64 {
+    let obj = match query.as_object() {
+        Some(o) => o,
+        None => return 0.0,
+    };
+    let mut total = 0.0_f64;
+    let pre = obj.get("prePhonemeLength").and_then(Value::as_f64).unwrap_or(0.0);
+    let post = obj.get("postPhonemeLength").and_then(Value::as_f64).unwrap_or(0.0);
+    total += pre + post;
+    let add_mora = |mora: &Value, total: &mut f64| {
+        if let Some(v) = mora.get("vowelLength").and_then(Value::as_f64) {
+            *total += v;
+        }
+        if let Some(c) = mora.get("consonantLength").and_then(Value::as_f64) {
+            *total += c;
+        }
+    };
+    if let Some(phrases) = obj.get("accentPhrases").and_then(Value::as_array) {
+        for phrase in phrases {
+            if let Some(moras) = phrase.get("moras").and_then(Value::as_array) {
+                for mora in moras {
+                    add_mora(mora, &mut total);
+                }
+            }
+            if let Some(pause) = phrase.get("pauseMora") {
+                add_mora(pause, &mut total);
+            }
+        }
+    }
+    let speed = obj.get("speedScale").and_then(Value::as_f64).unwrap_or(1.0);
+    if speed > 0.0 {
+        total / speed
+    } else {
+        total
+    }
 }
 
 fn wav_duration(bytes: &[u8]) -> Option<f64> {
@@ -156,6 +202,13 @@ async fn synthesize(request: SpeechRequest) -> Result<(Vec<u8>, f64), String> {
     )
     .await?;
     let object = query.as_object_mut().ok_or("voicevox_invalid_response")?;
+    // Honor edited per-mora accent, when supplied, before applying the scalar
+    // scales. The engine recomputes phoneme lengths from the given accent.
+    if let Some(accent_phrases) = request.accent_phrases.clone() {
+        if accent_phrases.is_array() {
+            object.insert("accentPhrases".into(), accent_phrases);
+        }
+    }
     object.insert("speedScale".into(), request.speed.into());
     object.insert("pitchScale".into(), request.pitch.into());
     object.insert("intonationScale".into(), request.intonation.into());
@@ -167,6 +220,38 @@ async fn synthesize(request: SpeechRequest) -> Result<(Vec<u8>, f64), String> {
     .await?;
     let duration = wav_duration(&wav).ok_or("voicevox_invalid_wav")?;
     Ok((wav, duration))
+}
+
+#[derive(Serialize)]
+pub struct AudioQueryResult {
+    query: Value,
+    duration: f64,
+}
+
+/// Run only VOICEVOX's `audio_query` (no synthesis) and return the full query
+/// (including `accentPhrases` for the accent editor) plus an estimated spoken
+/// length. Used for the live width correction and to seed the accent UI,
+/// without paying for a full synthesis.
+#[tauri::command]
+pub async fn voicevox_audio_query(request: SpeechRequest) -> Result<AudioQueryResult, String> {
+    if request.text.trim().is_empty()
+        || request.text.chars().count() > 2000
+        || !(0.5..=2.0).contains(&request.speed)
+    {
+        return Err("voicevox_invalid_input".into());
+    }
+    let http = client()?;
+    let style = request.style_id.to_string();
+    let mut query = response_json(
+        http.post(format!("{BASE}/audio_query"))
+            .query(&[("speaker", style.as_str()), ("text", request.text.as_str())]),
+    )
+    .await?;
+    if let Some(object) = query.as_object_mut() {
+        object.insert("speedScale".into(), request.speed.into());
+    }
+    let duration = estimate_query_duration(&query);
+    Ok(AudioQueryResult { query, duration })
 }
 
 #[tauri::command]

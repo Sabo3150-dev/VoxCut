@@ -5,7 +5,7 @@ import type { Clip } from "@/types";
 import { getPlaybackClock } from "@/core/playback";
 import { useTimelineStore } from "@/store/timelineStore";
 import { useVoicevoxDraftStore } from "./draft";
-import { speechErrorKey, addSpeechTrack, estimateSpeechDuration, generateSpeechClip, loadSpeakerIcons, loadSpeakers, previewSpeech, speakerIconUrl, type Speaker, type SpeakerIcon, type VoicevoxSpeech } from "./voicevox";
+import { speechErrorKey, addSpeechTrack, estimateSpeechDuration, generateSpeechClip, loadAudioQuery, loadSpeakerIcons, loadSpeakers, previewSpeech, speakerIconUrl, type Speaker, type SpeakerIcon, type VoicevoxSpeech } from "./voicevox";
 
 export function VoicevoxPanel({ clip }: { clip?: Clip }) {
   const { t } = useI18n();
@@ -78,6 +78,28 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
     useVoicevoxDraftStore.getState().show({ owner: draftOwner, trackId, startTime, duration, label: `${t("voicevox.estimate")} ${duration.toFixed(1)} s` });
     return () => useVoicevoxDraftStore.getState().clear(draftOwner);
   }, [text, speed, clip?.id, clip?.startTime, clip?.trackId, draftOwner, saved?.text, saved?.speed, t]);
+
+  // Character-count estimate underestimates (kanji are several mora, pauses are
+  // not counted). When typing pauses, ask VOICEVOX's audio_query for the real
+  // mora-based length and correct the draft width. Debounced so each keystroke
+  // doesn't hit the engine; cancelled if the text/voice changes meanwhile.
+  useEffect(() => {
+    const value = text.trim();
+    if (!value || !speaker || !style || status !== "ready") return;
+    if (saved && value === saved.text && speed === saved.speed) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      loadAudioQuery({ text: value, speakerUuid, speakerName: speaker.name, styleId, styleName: style.name, speed, pitch, intonation })
+        .then(({ duration }) => {
+          if (cancelled || !duration) return;
+          const draft = useVoicevoxDraftStore.getState().draft;
+          if (draft?.owner !== draftOwner) return;
+          useVoicevoxDraftStore.getState().show({ ...draft, duration, label: `${t("voicevox.estimate")} ${duration.toFixed(1)} s` });
+        })
+        .catch(() => { /* keep the character-count estimate on failure */ });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [text, speed, speakerUuid, styleId, status, draftOwner, saved?.text, saved?.speed, t]);
 
   function speech(sample = false): VoicevoxSpeech | null {
     if (!speaker || !style || (!sample && !text.trim())) return null;
