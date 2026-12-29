@@ -83,10 +83,27 @@ export const AUDIO_TABS: PropertyTabsType[] = [
     label: "Speed",
     icon: Gauge,
   },
+];
+
+// VOICEVOX clips lead with their own options tab, then the shared audio
+// controls (volume, fades, FX) live on Basic, and Speed stays last.
+export const VV_AUDIO_TABS: PropertyTabsType[] = [
   {
-    id: "voice-changer",
-    labelKey: "properties.tabs.voiceChanger",
-    label: "Voice changer",
+    id: "vv",
+    labelKey: "properties.tabs.voicevox",
+    label: "VOICEVOX",
     icon: Mic,
+  },
+  {
+    id: "basic",
+    labelKey: "properties.tabs.basic",
+    label: "Basic",
+    icon: Volume2,
+  },
+  {
+    id: "speed",
+    labelKey: "properties.tabs.speed",
+    label: "Speed",
+    icon: Gauge,
   },
 ];

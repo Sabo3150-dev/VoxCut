@@ -20,7 +20,6 @@ import { AudioSection } from "../audio/sections/AudioSection";
 import { AudioStyleSection } from "../video/sections/AudioStyleSection";
 import { AudioBasicTab } from "../audio/tabs/AudioBasicTab";
 import { VoicevoxPanel } from "@/features/voicevox/VoicevoxPanel";
-import { AudioVoiceChangerTab } from "../audio/tabs/AudioVoiceChangerTab";
 import { EffectsFiltersSection } from "../effects/sections/EffectsFiltersSection";
 import { StickerSettingsSection } from "../image/sections/StickerSettingsSection";
 import { TimelineEffectSection } from "../effects/sections/TimelineEffectSection";
@@ -307,17 +306,16 @@ const PropertyPanelBody: React.FC<PropertyPanelBodyProps> = ({
       {/* Legacy: Playback speed, reverse, freeze frame (without tabs) */}
       {/* Removed - audio clips now use tabbed interface */}
       {/* Audio Clip Tabs */}
-      {isAudioClip && activePropertyTab === "basic" && selectedClip.voicevox && (
+      {/* VOICEVOX options live on their own tab, shown first for VV clips. */}
+      {isAudioClip && activePropertyTab === "vv" && selectedClip.voicevox && (
         <VoicevoxPanel key={`${selectedClip.id}:${selectedClip.mediaId}`} clip={selectedClip} />
       )}
+      {/* Basic = volume, fades and FX, for every audio clip (VV included). */}
       {isAudioClip && activePropertyTab === "basic" && (
         <AudioBasicTab
           selectedClip={selectedClip}
           handleUpdate={handleUpdate}
         />
-      )}
-      {isAudioClip && activePropertyTab === "voice-changer" && (
-        <AudioVoiceChangerTab />
       )}
       {isAudioClip && activePropertyTab === "speed" && (
         <SpeedStyleSection

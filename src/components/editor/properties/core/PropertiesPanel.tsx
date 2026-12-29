@@ -119,6 +119,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
       "text" in selectedClip);
   const hasAudioTrack =
     !isTextClip && !isSticker && clipHasAudio(selectedClip, selectedAsset);
+  const isVoicevoxClip = isAudioClip && !!selectedClip?.voicevox;
   const isFilter =
     selectedClip?.kind === "filter" ||
     selectedClip?.id.startsWith("filter-clip-");
@@ -219,6 +220,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         activePropertyTab={activePropertyTab}
         setActivePropertyTab={setActivePropertyTab}
         hasAudioTrack={hasAudioTrack}
+        isVoicevox={isVoicevoxClip}
       />
       {collapsed ? (
         <PropertyPanelCollapsed

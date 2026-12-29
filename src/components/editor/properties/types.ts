@@ -14,7 +14,7 @@ export type VideoPropertyTab =
 
 export type ImagePropertyTab = "image" | "animation" | "adjust";
 
-export type AudioPropertyTab = "basic" | "voice-changer" | "speed";
+export type AudioPropertyTab = "vv" | "basic" | "speed";
 
 export interface PropertyTabsType {
   id: TextPropertyTab | VideoPropertyTab | ImagePropertyTab | AudioPropertyTab;

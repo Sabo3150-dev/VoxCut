@@ -4,6 +4,7 @@ import {
   IMAGE_TABS,
   TEXT_TABS,
   VIDEO_TABS,
+  VV_AUDIO_TABS,
 } from "@/components/editor/properties/data";
 import type { PropertyTabsType } from "@/components/editor/properties/types";
 
@@ -27,6 +28,8 @@ export interface ClipCapabilities {
 export interface ClipCapabilityContext {
   /** Whether the underlying media asset has an embedded audio stream. */
   hasAudioTrack?: boolean;
+  /** Whether the clip is a VOICEVOX dialogue clip (leads with the VV tab). */
+  isVoicevox?: boolean;
 }
 
 /**
@@ -277,7 +280,7 @@ export function getVisiblePropertyTabs(
     return TEXT_TABS;
   }
   if (clipKind === "audio") {
-    return AUDIO_TABS;
+    return context.isVoicevox ? VV_AUDIO_TABS : AUDIO_TABS;
   }
   if (clipKind === "video" || clipKind === "compound") {
     return VIDEO_TABS.filter((tab) => tab.id !== "audio" || caps.audio);

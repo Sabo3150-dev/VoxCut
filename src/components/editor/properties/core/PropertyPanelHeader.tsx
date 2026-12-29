@@ -28,6 +28,7 @@ interface PropertyPanelHeaderType {
   ) => void;
   onToggleCollapse?: () => void;
   hasAudioTrack?: boolean;
+  isVoicevox?: boolean;
 }
 const PropertyPanelHeader: React.FC<PropertyPanelHeaderType> = ({
   collapsed,
@@ -36,15 +37,19 @@ const PropertyPanelHeader: React.FC<PropertyPanelHeaderType> = ({
   onToggleCollapse,
   setActivePropertyTab,
   hasAudioTrack = true,
+  isVoicevox = false,
 }) => {
   const tabs: PropertyTabsType[] = getVisiblePropertyTabs(clipKind, {
     hasAudioTrack,
+    isVoicevox,
   });
   const { t } = useI18n();
-  // Reset active tab whenever the clip kind changes
+  // Reset active tab whenever the clip kind or VV-ness changes, so a VOICEVOX
+  // clip lands on its VV tab (tabs[0]) by default.
   useEffect(() => {
     setActivePropertyTab(tabs[0]?.id ?? null);
-  }, [clipKind]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clipKind, isVoicevox]);
   function handleActiveTab(
     tabId:
       | TextPropertyTab

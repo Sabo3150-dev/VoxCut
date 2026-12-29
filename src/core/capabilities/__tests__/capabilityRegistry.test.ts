@@ -77,8 +77,10 @@ describe("capabilityRegistry", () => {
     expect(getVisiblePropertyTabs("audio").map((t) => t.id)).toEqual([
       "basic",
       "speed",
-      "voice-changer",
     ]);
+    expect(
+      getVisiblePropertyTabs("audio", { isVoicevox: true }).map((t) => t.id),
+    ).toEqual(["vv", "basic", "speed"]);
     expect(getVisiblePropertyTabs("image").map((t) => t.id)).toEqual([
       "image",
       "animation",
