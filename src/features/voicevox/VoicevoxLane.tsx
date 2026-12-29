@@ -5,7 +5,7 @@ import { pixelToTime, timeToPixel } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import type { Track } from "@/types";
 import { useVoicevoxDraftStore, type DialogueEdit } from "./draft";
-import { estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
+import { enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
 
 type Preset = NonNullable<Track["voicevoxPreset"]>;
 
@@ -62,22 +62,48 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
   }, [edit, loadRevision]);
 
   async function submit() {
-    if (!text.trim() || active.current) return;
-    active.current = true;
-    setBusy(true);
-    setError("");
-    const current = () => useVoicevoxDraftStore.getState().edit === edit;
-    try {
-      await generateSpeechClip({ ...preset, text: text.trim() }, edit.original, current, edit);
-      close();
-    } catch (reason) {
-      if (current()) {
-        active.current = false;
-        setBusy(false);
-        setError(t(speechErrorKey(reason)));
-        input.current?.focus();
+    const value = text.trim();
+    if (!value) return;
+
+    // Re-editing an existing clip stays blocking: the clip is replaced in place,
+    // so a second submit must not race the first.
+    if (edit.original) {
+      if (active.current) return;
+      active.current = true;
+      setBusy(true);
+      setError("");
+      const current = () => useVoicevoxDraftStore.getState().edit === edit;
+      try {
+        await generateSpeechClip({ ...preset, text: value }, edit.original, current, edit);
+        close();
+      } catch (reason) {
+        if (current()) {
+          active.current = false;
+          setBusy(false);
+          setError(t(speechErrorKey(reason)));
+          input.current?.focus();
+        }
       }
+      return;
     }
+
+    // New dialogue: fire synthesis onto the serial queue and immediately reopen
+    // the editor at the estimated end so the next line can be typed while this
+    // one synthesizes. The queue commits each clip at its real length in order.
+    setError("");
+    const placement = { trackId: edit.trackId, startTime: edit.startTime };
+    void enqueueSpeechClip({ ...preset, text: value }, undefined, () => true, placement).catch((reason) => {
+      // On failure, restore the failed text into the open editor for this track
+      // so the user can fix and retry without retyping.
+      const store = useVoicevoxDraftStore.getState();
+      if (store.edit?.trackId === edit.trackId) {
+        const target = store.edit.text.trim() ? store.edit : { trackId: edit.trackId, startTime: edit.startTime, text: value };
+        store.open(target);
+      }
+      setError(t(speechErrorKey(reason)));
+    });
+    const nextStart = edit.startTime + estimateSpeechDuration(value, preset.speed);
+    useVoicevoxDraftStore.getState().open({ trackId: edit.trackId, startTime: nextStart, text: "" });
   }
 
   const left = timeToPixel(edit.startTime, pixelsPerSecond);

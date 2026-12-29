@@ -47,13 +47,28 @@ describe("VV dialogue on a timeline row", () => {
     fireEvent.change(input, { target: { value: "テスト" } });
     fireEvent.keyDown(input, { key: "Enter", isComposing: true });
     expect(invoke).not.toHaveBeenCalledWith("voicevox_generate", expect.anything());
+    // Enter commits once; the IME-confirming Enter above must not have submitted.
     fireEvent.keyDown(input, { key: "Enter" });
-    fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    await waitFor(() =>
+      expect(useTimelineStore.getState().clips).toMatchObject([{
+        trackId: track.id, startTime: 68 / 30, duration: audio.duration, voicevox: { ...preset, text: "テスト" },
+      }]),
+    );
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "voicevox_generate")).toHaveLength(1);
-    expect(useTimelineStore.getState().clips).toMatchObject([{
-      trackId: track.id, startTime: 68 / 30, duration: audio.duration, voicevox: { ...preset, text: "テスト" },
-    }]);
+  });
+
+  it("reopens an empty editor after a new line so the next can be typed while synthesizing", async () => {
+    const { container } = render(<Track track={track} clips={[]} pixelsPerSecond={100} />);
+    fireEvent.doubleClick(container.querySelector("[data-track-id]")!, { clientX: 0 });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "いちぎょうめ" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    // The editor stays open, cleared, anchored after the first line's estimate.
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(""));
+    const next = useVoicevoxDraftStore.getState().edit;
+    expect(next?.text).toBe("");
+    expect(next?.startTime).toBeGreaterThan(0);
+    await waitFor(() => expect(useTimelineStore.getState().clips).toHaveLength(1));
   });
 
   it("opens the actual clip text on double-click and keeps the original on Escape", async () => {
@@ -69,17 +84,17 @@ describe("VV dialogue on a timeline row", () => {
     expect(useTimelineStore.getState().clips[0].voicevox).toEqual(speech);
   });
 
-  it("preserves the input after engine failure and lets the user retry", async () => {
+  it("restores the failed new-line text so the user can retry", async () => {
     vi.mocked(invoke).mockRejectedValueOnce("voicevox_connection");
     const { container } = render(<Track track={track} clips={[]} pixelsPerSecond={100} />);
     fireEvent.doubleClick(container.querySelector("[data-track-id]")!);
-    const input = screen.getByRole("textbox");
-    fireEvent.change(input, { target: { value: "再試行" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    await screen.findByRole("alert");
-    expect(input).toHaveValue("再試行");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "再試行" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    // The queued synthesis fails; the failed text returns to the open editor.
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("再試行"));
     expect(useTimelineStore.getState().clips).toHaveLength(0);
-    fireEvent.keyDown(input, { key: "Enter" });
+    // Retry succeeds (mock now resolves) and the clip lands.
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
     await waitFor(() => expect(useTimelineStore.getState().clips[0]?.voicevox?.text).toBe("再試行"));
   });
 

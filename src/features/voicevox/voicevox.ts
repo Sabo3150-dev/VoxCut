@@ -104,6 +104,28 @@ export function addSpeechTrack(speech: VoicevoxSpeech) {
   return track;
 }
 
+// Serial synthesis queue. Dialogue can be typed and committed faster than
+// VOICEVOX synthesizes, so submissions run one at a time in submit order.
+// Running them in parallel would collide on the history transaction
+// (generateSpeechClip rejects while another holds activeTransaction), so the
+// queue keeps input responsive while synthesis stays strictly serial.
+let synthesisChain: Promise<unknown> = Promise.resolve();
+
+export function enqueueSpeechClip(
+  speech: VoicevoxSpeech,
+  original?: Clip,
+  canCommit: () => boolean = () => true,
+  placement?: SpeechPlacement,
+): Promise<Clip> {
+  const run = synthesisChain.then(
+    () => generateSpeechClip(speech, original, canCommit, placement),
+    () => generateSpeechClip(speech, original, canCommit, placement),
+  );
+  // Keep the chain alive regardless of this job's outcome.
+  synthesisChain = run.catch(() => undefined);
+  return run;
+}
+
 export async function generateSpeechClip(
   speech: VoicevoxSpeech,
   original?: Clip,
