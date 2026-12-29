@@ -1100,7 +1100,7 @@ const ClipInner: React.FC<ClipProps> = ({
       {/* Inner body — carries overflow-hidden, border, rounded corner, and all visual styling */}
       <div
         data-testid={`clip-${clip.id}-body`}
-        className={`absolute inset-0 overflow-hidden rounded-[1px] border ${trackToneClass} ${selected ? "border-accent-soft border-accent-primary ring-2 ring-accent-primary/40" : "border-transparent"} ${getClipStyle()} ${mediaAsset?.isMissing ? "ring-1 ring-red-500/80" : ""}`}
+        className={`absolute inset-0 overflow-hidden rounded-[1px] border ${trackToneClass} ${selected ? "border-transparent outline outline-2 -outline-offset-2 outline-accent-primary" : "border-transparent"} ${getClipStyle()} ${mediaAsset?.isMissing ? "ring-1 ring-red-500/80" : ""}`}
         style={{
           border: isInvalidPosition
             ? "2px solid var(--clypra-clip-invalid)"
