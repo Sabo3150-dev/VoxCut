@@ -735,6 +735,7 @@
   "voicevox.style": "Стиль",
   "voicevox.dialogue": "Реплика",
   "voicevox.estimate": "Оценка длительности",
+  "voicevox.clipInterval": "Clip interval (s)",
   "voicevox.intonation": "Интонация",
   "voicevox.preview": "Прослушать",
   "voicevox.stop": "Остановить",

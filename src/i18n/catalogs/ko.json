@@ -731,6 +731,7 @@
   "voicevox.style": "스타일",
   "voicevox.dialogue": "대사",
   "voicevox.estimate": "예상 길이",
+  "voicevox.clipInterval": "Clip interval (s)",
   "voicevox.intonation": "억양",
   "voicevox.preview": "미리 듣기",
   "voicevox.stop": "정지",

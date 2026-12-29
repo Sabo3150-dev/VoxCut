@@ -731,6 +731,7 @@
   "voicevox.style": "スタイル",
   "voicevox.dialogue": "セリフ",
   "voicevox.estimate": "推定尺",
+  "voicevox.clipInterval": "セリフ間隔 (秒)",
   "voicevox.intonation": "抑揚",
   "voicevox.preview": "試聴",
   "voicevox.stop": "停止",

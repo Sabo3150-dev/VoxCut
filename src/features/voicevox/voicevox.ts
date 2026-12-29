@@ -75,6 +75,13 @@ function isFree(trackId: string, clips: Clip[], start: number, duration: number,
     start < clip.startTime + clip.duration && start + duration > clip.startTime);
 }
 
+/** Start time right after the last clip on a track (real end + gap), floored at `floor`. */
+function appendStart(trackId: string, floor: number, gap: number) {
+  const clips = useTimelineStore.getState().clips.filter((clip) => clip.trackId === trackId);
+  const lastEnd = clips.reduce((max, clip) => Math.max(max, clip.startTime + clip.duration), 0);
+  return clips.length ? Math.max(floor, lastEnd + gap) : floor;
+}
+
 export function speechErrorKey(reason: unknown) {
   const message = reason instanceof Error ? reason.message : String(reason);
   if (message.includes("voicevox_overlap")) return "voicevox.overlap";
@@ -86,9 +93,17 @@ export function speechErrorKey(reason: unknown) {
 export interface SpeechPlacement {
   trackId?: string;
   startTime: number;
+  /**
+   * Auto-append mode: place this clip right after the last clip on the target
+   * track (its real end) plus `gap`, instead of at `startTime`. Keeps a queue of
+   * clips evenly spaced regardless of the char-count estimate. `startTime` is the
+   * floor used when the track is empty or the last clip ends before it.
+   */
+  append?: boolean;
+  gap?: number;
 }
 
-/** Gap (seconds) inserted between consecutive VOICEVOX clips when auto-placing. */
+/** Default gap (seconds) between consecutive VOICEVOX clips when auto-placing. */
 export const CLIP_INTERVAL = 0.2;
 
 function newSpeechTrack({ text: _text, ...preset }: VoicevoxSpeech): Track {
@@ -156,9 +171,15 @@ export async function generateSpeechClip(
   const project = useProjectStore.getState().project;
   if (!project) throw new Error("voicevox_project_changed");
   const loadRevision = useTimelineStore.getState().projectLoadRevision;
-  const startTime = original?.startTime ?? placement?.startTime ?? Math.max(0, getPlaybackClock().time);
-  if (!Number.isFinite(startTime) || startTime < 0) throw new Error("voicevox_clip_changed");
   const audio = await invoke<SpeechResult>("voicevox_generate", { request: request(speech) });
+  // Decide the start AFTER synthesis so append mode can read the predecessor's
+  // real end (the serial queue has already placed it by now).
+  const startTime = original
+    ? original.startTime
+    : placement?.append && placement.trackId
+      ? appendStart(placement.trackId, placement.startTime, placement.gap ?? CLIP_INTERVAL)
+      : placement?.startTime ?? Math.max(0, getPlaybackClock().time);
+  if (!Number.isFinite(startTime) || startTime < 0) throw new Error("voicevox_clip_changed");
   const reject = async (error: string): Promise<never> => {
     await invoke("voicevox_discard", { id: audio.id }).catch(() => console.warn("Failed to discard unused VOICEVOX audio"));
     throw new Error(error);

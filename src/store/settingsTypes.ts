@@ -48,10 +48,13 @@ export interface SettingsStore {
   autoSave: boolean;
   defaultFrameRate: FrameRate;
   previewQuality: PreviewQuality;
+  /** Gap (seconds) inserted between consecutive VOICEVOX clips on continuous input. */
+  voicevoxClipInterval: number;
   setSnapToGrid: (v: boolean) => void;
   setAutoSave: (v: boolean) => void;
   setDefaultFrameRate: (v: FrameRate) => void;
   setPreviewQuality: (v: PreviewQuality) => void;
+  setVoicevoxClipInterval: (v: number) => void;
   // Performance
   proxyEditingEnabled: boolean;
   proxyResolution: "540p" | "720p";

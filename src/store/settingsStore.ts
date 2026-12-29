@@ -36,6 +36,7 @@ export const useSettingsStore = create<SettingsStore>()(
       autoSave: true,
       defaultFrameRate: 30,
       previewQuality: "high",
+      voicevoxClipInterval: 0.2,
       // Performance
       proxyEditingEnabled: true,
       proxyResolution: getProxyPlatformProfile().defaultResolution,
@@ -129,6 +130,8 @@ export const useSettingsStore = create<SettingsStore>()(
       setAutoSave: (autoSave) => set({ autoSave }),
       setDefaultFrameRate: (defaultFrameRate) => set({ defaultFrameRate }),
       setPreviewQuality: (previewQuality) => set({ previewQuality }),
+      setVoicevoxClipInterval: (voicevoxClipInterval) =>
+        set({ voicevoxClipInterval: Math.max(0, voicevoxClipInterval) }),
       setProxyEditingEnabled: (proxyEditingEnabled) => {
         set({ proxyEditingEnabled });
         setProxyConfig({ enabled: proxyEditingEnabled });

@@ -731,6 +731,7 @@
   "voicevox.style": "風格",
   "voicevox.dialogue": "台詞",
   "voicevox.estimate": "預估時長",
+  "voicevox.clipInterval": "Clip interval (s)",
   "voicevox.intonation": "語調",
   "voicevox.preview": "試聽",
   "voicevox.stop": "停止",

@@ -4,6 +4,7 @@ import { useI18n } from "@/i18n";
 import type { Clip } from "@/types";
 import { getPlaybackClock } from "@/core/playback";
 import { useTimelineStore } from "@/store/timelineStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { useVoicevoxDraftStore } from "./draft";
 import { speechErrorKey, addSpeechTrack, estimateSpeechDuration, generateSpeechClip, loadAudioQuery, loadSpeakerIcons, loadSpeakers, previewSpeech, speakerIconUrl, type Speaker, type SpeakerIcon, type VoicevoxSpeech } from "./voicevox";
 
@@ -16,6 +17,8 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
   const [speed, setSpeed] = useState(saved?.speed ?? 1);
   const [pitch, setPitch] = useState(saved?.pitch ?? 0);
   const [intonation, setIntonation] = useState(saved?.intonation ?? 1);
+  const clipInterval = useSettingsStore((state) => state.voicevoxClipInterval);
+  const setClipInterval = useSettingsStore((state) => state.setVoicevoxClipInterval);
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
   const [icons, setIcons] = useState<SpeakerIcon[]>([]);
   const [status, setStatus] = useState<"connecting" | "ready" | "offline">("connecting");
@@ -219,6 +222,18 @@ export function VoicevoxPanel({ clip }: { clip?: Clip }) {
           />
         </label>
         <p className="text-text-muted tabular-nums">{t("voicevox.estimate")} {estimateSpeechDuration(text, speed).toFixed(1)} s</p>
+        <label className="flex items-center justify-between gap-2 text-text-muted">
+          <span>{t("voicevox.clipInterval")}</span>
+          <input
+            type="number"
+            min={0}
+            max={5}
+            step={0.05}
+            value={clipInterval}
+            onChange={(event) => setClipInterval(Number(event.target.value))}
+            className="w-20 rounded border border-border-default bg-surface-elevated px-2 py-1 text-right tabular-nums"
+          />
+        </label>
         <div className="flex gap-2">
           <button
             type="button"

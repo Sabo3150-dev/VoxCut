@@ -5,7 +5,8 @@ import { pixelToTime, timeToPixel } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import type { Track } from "@/types";
 import { useVoicevoxDraftStore, type DialogueEdit } from "./draft";
-import { CLIP_INTERVAL, enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
+import { enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
+import { useSettingsStore } from "@/store/settingsStore";
 
 type Preset = NonNullable<Track["voicevoxPreset"]>;
 
@@ -49,6 +50,7 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
   const scrollLeft = useTimelineStore((state) => state.scrollLeft);
   const viewportWidth = useTimelineStore((state) => state.viewportWidth);
   const loadRevision = useTimelineStore((state) => state.projectLoadRevision);
+  const clipInterval = useSettingsStore((state) => state.voicevoxClipInterval);
   const close = () => useVoicevoxDraftStore.getState().close(edit);
 
   useEffect(() => {
@@ -91,17 +93,17 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
     // the editor at the estimated end so the next line can be typed while this
     // one synthesizes. The queue commits each clip at its real length in order.
     setError("");
-    const placement = { trackId: edit.trackId, startTime: edit.startTime };
+    // Auto-append: the clip is committed right after the track's last clip (its
+    // REAL end) plus the interval, so a queue stays evenly spaced no matter how
+    // far the char-count estimate was off. `startTime` is only the floor.
+    const placement = { trackId: edit.trackId, startTime: edit.startTime, append: true, gap: clipInterval };
     void enqueueSpeechClip({ ...preset, text: value }, undefined, () => true, placement)
       .then((clip) => {
-        // The char-count estimate underestimates (kanji are several mora, pauses
-        // are not counted), so the provisional next start can overlap the clip we
-        // just committed. Correct the empty editor to the clip's REAL end plus an
-        // interval gap, unless the user has already typed or moved it.
+        // Snap the still-empty editor to the clip's real end + interval.
         const store = useVoicevoxDraftStore.getState();
         const open = store.edit;
         if (open && open.trackId === edit.trackId && !open.original && !open.text.trim()) {
-          const nextStart = clip.startTime + clip.duration + CLIP_INTERVAL;
+          const nextStart = clip.startTime + clip.duration + clipInterval;
           if (open.startTime < nextStart) store.open({ trackId: edit.trackId, startTime: nextStart, text: "" });
         }
       })
@@ -115,7 +117,7 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
         }
         setError(t(speechErrorKey(reason)));
       });
-    const nextStart = edit.startTime + estimateSpeechDuration(value, preset.speed) + CLIP_INTERVAL;
+    const nextStart = edit.startTime + estimateSpeechDuration(value, preset.speed) + clipInterval;
     useVoicevoxDraftStore.getState().open({ trackId: edit.trackId, startTime: nextStart, text: "" });
   }
 

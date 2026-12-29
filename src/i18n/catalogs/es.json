@@ -731,6 +731,7 @@
   "voicevox.style": "Estilo",
   "voicevox.dialogue": "Diálogo",
   "voicevox.estimate": "Duración estimada",
+  "voicevox.clipInterval": "Clip interval (s)",
   "voicevox.intonation": "Entonación",
   "voicevox.preview": "Escuchar",
   "voicevox.stop": "Detener",
