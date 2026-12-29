@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { MediaAsset } from "@/types";
+import type { Clip, MediaAsset } from "@/types";
 
 export interface VoicevoxGcResult {
   removed: number;
@@ -28,6 +28,27 @@ export function collectUsedVoicevoxAudioIds(assets: MediaAsset[]): string[] {
     if (id) ids.add(id);
   }
   return [...ids];
+}
+
+/**
+ * Find the ids of VOICEVOX media assets that no live clip points at.
+ *
+ * These are the pool entries left behind when their clip is deleted. Their WAV
+ * is reclaimed by the save-time GC, so the asset itself should leave the media
+ * pool too instead of lingering as an "offline file". Non-VOICEVOX assets are
+ * never returned, so user-imported media is untouched.
+ */
+export function unusedVoicevoxAssetIds(
+  assets: MediaAsset[],
+  clips: Clip[],
+): string[] {
+  const usedMediaIds = new Set<string>();
+  for (const clip of clips) {
+    if (clip.mediaId) usedMediaIds.add(clip.mediaId);
+  }
+  return assets
+    .filter((asset) => voicevoxAudioId(asset) !== null && !usedMediaIds.has(asset.id))
+    .map((asset) => asset.id);
 }
 
 /**

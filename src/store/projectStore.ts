@@ -1968,13 +1968,26 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         );
       } catch {}
       set({ isDirty: false });
-      // Reclaim generated VOICEVOX WAVs that no saved asset references. Runs
-      // only after a verified save, so the just-persisted media list is the
-      // authoritative "keep" set and no file still reachable by undo is lost.
+      // Reclaim generated VOICEVOX audio that no live clip references. A clip
+      // deleted from the timeline leaves its VOICEVOX asset in the media pool;
+      // once no clip points at it, drop the pool entry and the WAV together so
+      // it does not linger as an "offline file". Runs only after a verified
+      // save, so a clip still reachable by undo keeps both its asset and file.
       try {
-        const { collectUnusedVoicevoxAudio } =
+        const { useTimelineStore } = await import("./timelineStore");
+        const { unusedVoicevoxAssetIds, collectUnusedVoicevoxAudio } =
           await import("@/features/voicevox/gc");
-        void collectUnusedVoicevoxAudio(snapshot.mediaAssets);
+        const orphanIds = unusedVoicevoxAssetIds(
+          get().mediaAssets,
+          useTimelineStore.getState().clips,
+        );
+        if (orphanIds.length > 0) {
+          const orphans = new Set(orphanIds);
+          set((state) => ({
+            mediaAssets: state.mediaAssets.filter((a) => !orphans.has(a.id)),
+          }));
+        }
+        void collectUnusedVoicevoxAudio(get().mediaAssets);
       } catch {}
     }
     const currentProjectId = get().project?.id;

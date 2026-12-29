@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { MediaAsset } from "@/types";
+import type { Clip } from "@/types";
 import {
   collectUnusedVoicevoxAudio,
   collectUsedVoicevoxAudioIds,
+  unusedVoicevoxAssetIds,
   voicevoxAudioId,
 } from "../gc";
 
@@ -70,6 +72,36 @@ describe("collectUsedVoicevoxAudioIds", () => {
       { id: "m4", name: "bg.mp4", path: "C:/x/bg.mp4", type: "video", duration: 5, size: 9 } as MediaAsset,
     ];
     expect(collectUsedVoicevoxAudioIds(assets).sort()).toEqual([uuidA, uuidB]);
+  });
+});
+
+describe("unusedVoicevoxAssetIds", () => {
+  const clip = (mediaId: string): Clip =>
+    ({ id: `c-${mediaId}`, trackId: "t", mediaId, startTime: 0, duration: 1 } as Clip);
+
+  it("returns VOICEVOX assets no clip references", () => {
+    const assets = [
+      vvAsset("used", `C:/x/${uuidA}.wav`),
+      vvAsset("orphan", `C:/x/${uuidB}.wav`),
+    ];
+    expect(unusedVoicevoxAssetIds(assets, [clip("used")])).toEqual(["orphan"]);
+  });
+
+  it("never returns a non-VOICEVOX asset even when unreferenced", () => {
+    const imported: MediaAsset = {
+      id: "img",
+      name: "bg.png",
+      path: "C:/x/bg.png",
+      type: "image",
+      duration: 0,
+      size: 10,
+    };
+    expect(unusedVoicevoxAssetIds([imported], [])).toEqual([]);
+  });
+
+  it("keeps every VOICEVOX asset that still has a clip", () => {
+    const assets = [vvAsset("a", `C:/x/${uuidA}.wav`), vvAsset("b", `C:/x/${uuidB}.wav`)];
+    expect(unusedVoicevoxAssetIds(assets, [clip("a"), clip("b")])).toEqual([]);
   });
 });
 

@@ -148,6 +148,15 @@ export async function generateSpeechClip(
     const updates: Partial<Clip> = { name, mediaId, audioPath: audio.path, duration: audio.duration, trimIn: 0, trimOut: audio.duration, playbackMapping: { kind: "normal", speed: 1 }, speed: 1, voicevox: speech };
     history.execute(new UpdateClipCommand(current.id, current, updates));
     clip = { ...current, ...updates };
+    // Drop the previous VOICEVOX asset once no live clip still points at it, so
+    // the save-time GC can reclaim its WAV and no stale asset shows as offline.
+    const previousMediaId = current.mediaId;
+    if (previousMediaId && previousMediaId !== mediaId) {
+      const stillUsed = useTimelineStore
+        .getState()
+        .clips.some((item) => item.id !== current.id && item.mediaId === previousMediaId);
+      if (!stillUsed) useProjectStore.getState().removeMediaAsset(previousMediaId);
+    }
   } else {
     clip = { ...createAudioClip({ trackId: track.id, mediaId, name, startTime, duration: audio.duration, path: audio.path }), voicevox: speech };
     const needsPrimary = !resolvePrimaryVideoTrackId(timeline.tracks, timeline.mainVideoTrackId);
