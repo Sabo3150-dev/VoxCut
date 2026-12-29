@@ -5,7 +5,7 @@ import { pixelToTime, timeToPixel } from "@/lib/timeline/timelineViewport";
 import { useTimelineStore } from "@/store/timelineStore";
 import type { Track } from "@/types";
 import { useVoicevoxDraftStore, type DialogueEdit } from "./draft";
-import { enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
+import { CLIP_INTERVAL, enqueueSpeechClip, estimateSpeechDuration, generateSpeechClip, speakerIconUrl, speechErrorKey } from "./voicevox";
 
 type Preset = NonNullable<Track["voicevoxPreset"]>;
 
@@ -92,17 +92,30 @@ function DialogueInput({ edit, preset, pixelsPerSecond }: { edit: DialogueEdit; 
     // one synthesizes. The queue commits each clip at its real length in order.
     setError("");
     const placement = { trackId: edit.trackId, startTime: edit.startTime };
-    void enqueueSpeechClip({ ...preset, text: value }, undefined, () => true, placement).catch((reason) => {
-      // On failure, restore the failed text into the open editor for this track
-      // so the user can fix and retry without retyping.
-      const store = useVoicevoxDraftStore.getState();
-      if (store.edit?.trackId === edit.trackId) {
-        const target = store.edit.text.trim() ? store.edit : { trackId: edit.trackId, startTime: edit.startTime, text: value };
-        store.open(target);
-      }
-      setError(t(speechErrorKey(reason)));
-    });
-    const nextStart = edit.startTime + estimateSpeechDuration(value, preset.speed);
+    void enqueueSpeechClip({ ...preset, text: value }, undefined, () => true, placement)
+      .then((clip) => {
+        // The char-count estimate underestimates (kanji are several mora, pauses
+        // are not counted), so the provisional next start can overlap the clip we
+        // just committed. Correct the empty editor to the clip's REAL end plus an
+        // interval gap, unless the user has already typed or moved it.
+        const store = useVoicevoxDraftStore.getState();
+        const open = store.edit;
+        if (open && open.trackId === edit.trackId && !open.original && !open.text.trim()) {
+          const nextStart = clip.startTime + clip.duration + CLIP_INTERVAL;
+          if (open.startTime < nextStart) store.open({ trackId: edit.trackId, startTime: nextStart, text: "" });
+        }
+      })
+      .catch((reason) => {
+        // On failure, restore the failed text into the open editor for this track
+        // so the user can fix and retry without retyping.
+        const store = useVoicevoxDraftStore.getState();
+        if (store.edit?.trackId === edit.trackId) {
+          const target = store.edit.text.trim() ? store.edit : { trackId: edit.trackId, startTime: edit.startTime, text: value };
+          store.open(target);
+        }
+        setError(t(speechErrorKey(reason)));
+      });
+    const nextStart = edit.startTime + estimateSpeechDuration(value, preset.speed) + CLIP_INTERVAL;
     useVoicevoxDraftStore.getState().open({ trackId: edit.trackId, startTime: nextStart, text: "" });
   }
 

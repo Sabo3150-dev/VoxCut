@@ -88,6 +88,9 @@ export interface SpeechPlacement {
   startTime: number;
 }
 
+/** Gap (seconds) inserted between consecutive VOICEVOX clips when auto-placing. */
+export const CLIP_INTERVAL = 0.2;
+
 function newSpeechTrack({ text: _text, ...preset }: VoicevoxSpeech): Track {
   return {
     id: generateId("track"), name: "VOICEVOX", type: "audio", locked: false,
